@@ -43,7 +43,7 @@ CHUNK_SIZE: int                     = 64 * 1024     # 64 KiB streaming read wind
 READ_TIMEOUT: float                 = 2.0           # seconds idle timeout on socket
 ABSOLUTE_REQUEST_TIMEOUT: float     = 4.0           # absolute cumulative deadline for request
 MAX_CONCURRENT_CONNECTIONS: int     = 30            # global active connection pool limit
-CONNECTION_ACQUIRE_TIMEOUT: float   = 0.1           # bounded acquisition timeout for pool slot
+CONNECTION_ACQUIRE_TIMEOUT: float   = 0.05          # bounded acquisition timeout for pool slot
 
 DB_PATH = pathlib.Path(__file__).parent / "store_hardened.db"
 IPC_LOCK_DIR = pathlib.Path(__file__).parent / ".ipc_slots"

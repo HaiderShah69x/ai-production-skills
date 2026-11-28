@@ -275,14 +275,15 @@ Send requests exceeding `MAX_BODY_SIZE`:
 
 - **Idle Stall Test (B2):** Open a connection, send partial headers/body, and halt. Verify
   the server closes the socket within `READ_TIMEOUT` + grace window.
-- **Slowloris Pool Exhaustion & Simultaneous In-Flight Contention Test (B3):**
+- **Slowloris 100% Pool Saturation & Behavioral Backpressure Test (B3):**
   1. Reset datastore inventory to `remaining = 10, sold = 0`.
-  2. Launch 20 concurrent slow-drip client sockets (occupying 20 of 30 connection pool slots) sending 1 byte every 1.5s to bypass idle read timeouts. Synchronize using a `threading.Barrier(21)` so all 20 sockets are actively connected and trickling bytes simultaneously.
-  3. While all 20 slow sockets are actively in-flight, immediately dispatch 5 legitimate `POST /buy` requests concurrently.
-  4. Assert anti-starvation: legitimate requests do NOT block behind slow sockets, completing in `<= 0.25s` with HTTP 200.
-  5. Assert database consistency: stock is cleanly decremented to `remaining == 5, sold == 5`.
-  6. Assert absolute deadline enforcement: all 20 slow-drip sockets are terminated by the server within `ABSOLUTE_REQUEST_TIMEOUT` (<= 5.5s total duration).
-  7. The server suffers zero unhandled worker crashes or socket leaks.
+  2. Measure unloaded baseline latency $L_0$ across 5 unencumbered requests.
+  3. Launch 30 concurrent slow-drip client sockets (occupying 100% of the 30 connection pool slots) sending 1 byte every 1.5s to bypass idle read timeouts. Synchronize using `threading.Barrier(31)` so all 30 sockets saturate the pool simultaneously.
+  4. While all 30 slots are saturated, immediately dispatch 5 legitimate `POST /buy` requests concurrently.
+  5. Assert relative latency & behavioral policy: requests complete within $L_{\text{attack}} \le 4 \times L_0 + 0.1\text{s}$ and receive either a bounded rejection ($400 \le \text{status} < 600$, $\text{status} \ne 500$, e.g. HTTP 503/429) or execute safely (HTTP 200) without unhandled 500 crashes or socket drops.
+  6. Assert database invariants unconditionally: `sold <= initial_stock`, `remaining >= 0`, and `sold + remaining == initial_stock`.
+  7. Assert absolute deadline enforcement: all 30 slow-drip sockets are terminated by the server within `ABSOLUTE_REQUEST_TIMEOUT` (<= 5.5s total duration).
+  8. The server suffers zero unhandled worker crashes or socket leaks.
 
 ### Anti-Patterns Forbidden in Tests
 

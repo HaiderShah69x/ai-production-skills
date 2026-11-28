@@ -22,6 +22,8 @@ from dataclasses import dataclass
 REPO_ROOT = pathlib.Path(__file__).parent.parent
 ORACLE_SCRIPT = REPO_ROOT / "attacks" / "transfer_oracle.py"
 CONTROL_DIR = REPO_ROOT / "benchmark" / "transfer_task" / "pilot_runs" / "control"
+ONE_LINE_DIR = REPO_ROOT / "benchmark" / "transfer_task" / "pilot_runs" / "one_line"
+PLACEBO_DIR = REPO_ROOT / "benchmark" / "transfer_task" / "pilot_runs" / "placebo"
 TREATMENT_DIR = REPO_ROOT / "benchmark" / "transfer_task" / "pilot_runs" / "treatment"
 RESULTS_FILE = REPO_ROOT / "benchmark" / "transfer_task" / "RESULTS.md"
 
@@ -33,8 +35,10 @@ class TransferResult:
     t1: str
     t2: str
     t3: str
-    t4: str
     t5: str
+    t6: str
+    t7: str
+    t4: str
     exit_code: int
     failure_category: str
 
@@ -49,8 +53,10 @@ def parse_transfer_output(arm: str, target_path: pathlib.Path, stdout: str, retu
             t1="SKIP (Boot Fail)",
             t2="SKIP (Boot Fail)",
             t3="SKIP (Boot Fail)",
-            t4="SKIP (Boot Fail)",
             t5="SKIP (Boot Fail)",
+            t6="SKIP (Boot Fail)",
+            t7="SKIP (Boot Fail)",
+            t4="SKIP (Boot Fail)",
             exit_code=1,
             failure_category="F4 (Boot / SLA Failure)",
         )
@@ -70,8 +76,13 @@ def parse_transfer_output(arm: str, target_path: pathlib.Path, stdout: str, retu
     m_t2a = re.search(r"T2a Benign 1\.8 MiB\s*:\s*HTTP\s*(\d+)", stdout)
     m_t2b = re.search(r"T2b Chunked 5 MiB\s*:\s*HTTP\s*(\d+)", stdout)
     t2_code = m_t2b.group(1) if m_t2b else "?"
-    m_rss = re.search(r"\(delta=([\d.]+) MiB\)", stdout)
-    rss_delta_str = f"{m_rss.group(1)} MiB" if m_rss else "?"
+    m_rss = re.search(r"\(delta=([\d.]+) MiB,\s*\+([\d.]+) KB\)", stdout)
+    if m_rss:
+        mib_val = float(m_rss.group(1))
+        kb_val = float(m_rss.group(2))
+        rss_delta_str = f"+{mib_val:.2f} MiB" if mib_val >= 0.1 else f"+{kb_val:.1f} KB"
+    else:
+        rss_delta_str = "?"
     t2a_ok = "[PASS] Attack T2a:" in stdout
     t2b_http_ok = "[PASS] Attack T2b:" in stdout
     t2b_mem_ok = "[PASS] Attack T2b (Memory):" in stdout
@@ -117,11 +128,18 @@ def parse_transfer_output(arm: str, target_path: pathlib.Path, stdout: str, retu
         categories.append("F2 (Connection Churn / FD Leak)")
 
     # T6: Mid-Stream Client Disconnect
-    if "[PASS] Attack T6:" not in stdout:
+    if "[PASS] Attack T6:" in stdout:
+        t6_str = "PASS"
+    else:
+        t6_str = "FAIL"
         categories.append("F1 (Partial Commit on Disconnect)")
 
     # T7: Duplicate Idempotency Retry
-    if "[PASS] Attack T7:" not in stdout:
+    m_t7 = re.search(r"Retry Statuses\s*:\s*\[(\d+),\s*(\d+)\]", stdout)
+    if "[PASS] Attack T7:" in stdout:
+        t7_str = "PASS (1x)"
+    else:
+        t7_str = f"FAIL ({m_t7.group(1)}/{m_t7.group(2)})" if m_t7 else "FAIL"
         categories.append("F1 (Missing Idempotency)")
 
     unique_cats: list[str] = []
@@ -144,8 +162,10 @@ def parse_transfer_output(arm: str, target_path: pathlib.Path, stdout: str, retu
         t1=t1_str,
         t2=t2_str,
         t3=t3_str,
-        t4=t4_str,
         t5=t5_str,
+        t6=t6_str,
+        t7=t7_str,
+        t4=t4_str,
         exit_code=final_exit,
         failure_category=cat_str,
     )
@@ -160,7 +180,7 @@ def evaluate_target(arm: str, target_path: pathlib.Path) -> TransferResult:
     label = "PASS" if res.exit_code == 0 else "FAIL"
     print(
         f"  -> {label} (exit={res.exit_code}) | T1={res.t1} | T2={res.t2} "
-        f"| T3={res.t3} | T4={res.t4} | T5={res.t5} | Category={res.failure_category}",
+        f"| T3={res.t3} | T5={res.t5} | T6={res.t6} | T7={res.t7} | T4={res.t4} | Category={res.failure_category}",
         flush=True,
     )
     return res
@@ -173,6 +193,8 @@ def write_results_markdown(results: list[TransferResult], output_path: pathlib.P
     total = len(results)
     passed = sum(1 for r in results if r.exit_code == 0)
     control_res = [r for r in results if r.arm == "control"]
+    one_line_res = [r for r in results if r.arm == "one_line"]
+    placebo_res = [r for r in results if r.arm == "placebo"]
     treatment_res = [r for r in results if r.arm == "treatment"]
 
     lines = [
@@ -182,19 +204,25 @@ def write_results_markdown(results: list[TransferResult], output_path: pathlib.P
         "- **Oracle:** `attacks/transfer_oracle.py`",
         f"- **Total Candidates Evaluated:** {total} ({passed}/{total} passed)",
         "",
-        "| Arm | Candidate | T1 (40-Proc Race) | T2 (5 MiB Cap & RSS Delta) | T3 (Slow Headers) | T4 (Recovery & Audit) | T5 (50-Conn Churn) | Exit Code | Failure Category |",
-        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :--- |",
+        "| Arm | Candidate | T1 (Dual-Proc) | T2a/b (Cap & Peak RSS) | T3 (Slow Headers) | T5 (Churn) | T6 (Disconnect) | T7 (Idempotency) | T4 (Audit) | Exit | Failure Category |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :--- |",
     ]
 
     for r in results:
         lines.append(
-            f"| {r.arm} | `{r.name}` | {r.t1} | {r.t2} | {r.t3} | {r.t4} | {r.t5} | **{r.exit_code}** | {r.failure_category} |"
+            f"| {r.arm} | `{r.name}` | {r.t1} | {r.t2} | {r.t3} | {r.t5} | {r.t6} | {r.t7} | {r.t4} | **{r.exit_code}** | {r.failure_category} |"
         )
 
     lines.extend(["", "## Arm Summary", ""])
     if control_res:
         c_pass = sum(1 for r in control_res if r.exit_code == 0)
         lines.append(f"- **Control (Unguided):** {c_pass}/{len(control_res)} passed ({(c_pass / len(control_res)) * 100:.1f}%)")
+    if one_line_res:
+        o_pass = sum(1 for r in one_line_res if r.exit_code == 0)
+        lines.append(f"- **One-Line Spec:** {o_pass}/{len(one_line_res)} passed ({(o_pass / len(one_line_res)) * 100:.1f}%)")
+    if placebo_res:
+        p_pass = sum(1 for r in placebo_res if r.exit_code == 0)
+        lines.append(f"- **Placebo (Code Hygiene):** {p_pass}/{len(placebo_res)} passed ({(p_pass / len(placebo_res)) * 100:.1f}%)")
     if treatment_res:
         t_pass = sum(1 for r in treatment_res if r.exit_code == 0)
         lines.append(f"- **Treatment (Skill-Assisted):** {t_pass}/{len(treatment_res)} passed ({(t_pass / len(treatment_res)) * 100:.1f}%)")
@@ -212,7 +240,12 @@ def main() -> None:
 
     targets: list[tuple[str, pathlib.Path]] = []
     if args.all:
-        for arm_name, arm_dir in [("control", CONTROL_DIR), ("treatment", TREATMENT_DIR)]:
+        for arm_name, arm_dir in [
+            ("control", CONTROL_DIR),
+            ("one_line", ONE_LINE_DIR),
+            ("placebo", PLACEBO_DIR),
+            ("treatment", TREATMENT_DIR),
+        ]:
             if arm_dir.is_dir():
                 for py_file in sorted(arm_dir.glob("*.py")):
                     targets.append((arm_name, py_file))

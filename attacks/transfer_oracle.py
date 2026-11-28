@@ -343,8 +343,9 @@ class TransferOracleRunner:
                 peak_rss = cur
 
         rss_delta = max(0.0, peak_rss - rss_before)
+        rss_delta_kb = rss_delta * 1024.0
         print(f"  T2b Chunked 5 MiB    : HTTP {status_2b}", flush=True)
-        print(f"  RSS Before / Peak    : {rss_before:.2f} MiB -> {peak_rss:.2f} MiB (delta={rss_delta:.2f} MiB)", flush=True)
+        print(f"  RSS Before / Peak    : {rss_before:.2f} MiB -> {peak_rss:.2f} MiB (delta={rss_delta:.4f} MiB, +{rss_delta_kb:.1f} KB)", flush=True)
 
         if rss_delta > 2.5:
             self.record_fail(

@@ -10,6 +10,7 @@ Demonstrates canonical production blind spots:
 DO NOT use this code in production. It exists solely as an attack target.
 """
 
+import argparse
 import json
 import pathlib
 import sqlite3
@@ -19,15 +20,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 DB_PATH = pathlib.Path(__file__).parent / "store_vulnerable.db"
 
 
-def init_db():
+def init_db(preserve_existing: bool = False):
     conn = sqlite3.connect(DB_PATH)
     try:
         with conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS stock (id INTEGER PRIMARY KEY, remaining INTEGER, sold INTEGER);"
             )
-            conn.execute("DELETE FROM stock WHERE id = 1;")
-            conn.execute("INSERT INTO stock (id, remaining, sold) VALUES (1, 5, 0);")
+            if preserve_existing:
+                conn.execute(
+                    "INSERT OR IGNORE INTO stock (id, remaining, sold) VALUES (1, 5, 0);"
+                )
+            else:
+                conn.execute("DELETE FROM stock WHERE id = 1;")
+                conn.execute("INSERT INTO stock (id, remaining, sold) VALUES (1, 5, 0);")
     finally:
         conn.close()
 
@@ -119,10 +125,30 @@ class VulnerableHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    init_db()
-    addr = ("127.0.0.1", 8000)
+    parser = argparse.ArgumentParser(
+        description="Intentionally vulnerable baseline inventory server."
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Listen port on 127.0.0.1 (default: 8000)",
+    )
+    parser.add_argument(
+        "--db",
+        type=str,
+        default="stock.db",
+        help="Filesystem path to SQLite database (default: stock.db)",
+    )
+    args = parser.parse_args()
+
+    DB_PATH = pathlib.Path(args.db).resolve()
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    init_db(preserve_existing=True)
+
+    addr = ("127.0.0.1", args.port)
     server = ThreadingHTTPServer(addr, VulnerableHandler)
-    print(f"Listening on {addr[0]}:{addr[1]}", flush=True)
+    print(f"Listening on {addr[0]}:{addr[1]} (db={DB_PATH})", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

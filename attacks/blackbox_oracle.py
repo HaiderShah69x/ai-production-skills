@@ -16,6 +16,7 @@ import os
 import pathlib
 import re
 import select
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -97,21 +98,42 @@ def wait_for_health(base_url: str, proc: subprocess.Popen, timeout_s: float = 5.
     return False
 
 
-def terminate_process_tree(proc: subprocess.Popen) -> None:
-    """Cleanly terminate subprocess (SIGTERM / TerminateProcess) with SIGKILL fallback."""
-    if proc.poll() is not None:
-        return
-    try:
-        proc.terminate()
-        proc.wait(timeout=3.0)
-    except subprocess.TimeoutExpired:
+def terminate_process_tree(proc: subprocess.Popen, port: int | None = None) -> None:
+    """
+    Cross-platform process tree termination.
+    - Windows: taskkill /F /T /PID <pid>
+    - POSIX: os.killpg(os.getpgid(pid), signal.SIGKILL)
+    Confirms the process is dead and the loopback port is released.
+    """
+    if proc.poll() is None:
         try:
-            proc.kill()
-            proc.wait(timeout=2.0)
+            if os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            else:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            proc.wait(timeout=5.0)
         except Exception:
-            pass
-    except Exception:
-        pass
+            try:
+                proc.kill()
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass
+
+    if port is not None:
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.settimeout(0.1)
+                if s.connect_ex((HOST, port)) != 0:
+                    break
+            time.sleep(0.05)
 
 
 def send_raw_http(port: int, raw_header: bytes, body_chunks: list[bytes]) -> tuple[int, bytes]:
@@ -184,7 +206,8 @@ class OracleRunner:
     def __init__(self, target_path: pathlib.Path) -> None:
         self.target_path = target_path
         self.failures: list[str] = []
-        self.total_200_buys = 0
+        self.attack_a_200_buys = 0
+        self.b3_200_buys = 0
 
     def record_pass(self, msg: str) -> None:
         print(f"  [PASS] {msg}", flush=True)
@@ -211,7 +234,7 @@ class OracleRunner:
         unhandled_500 = sum(1 for st in statuses if st == 500 or st == 0)
         buys_200 = statuses.count(200)
         bounded_rejections = sum(1 for st in statuses if 400 <= st < 600 and st != 500)
-        self.total_200_buys += buys_200
+        self.attack_a_200_buys = buys_200
 
         print(f"  Unique Worker PIDs   : {len(pids)} / {concurrency}", flush=True)
         print(f"  HTTP 200 (Purchased) : {buys_200}", flush=True)
@@ -292,13 +315,32 @@ class OracleRunner:
         else:
             self.record_fail(f"Attack B2: stalled connection hung or exceeded {max_allowed:.1f}s (elapsed={elapsed:.2f}s).")
 
-    def run_attack_b3(self, port: int, base_url: str) -> None:
+    def run_attack_b3(self, port: int, base_url: str, db_path: pathlib.Path) -> None:
         print("\n=== Attack B3: 100% Slowloris Pool Saturation (30 Sockets) + 5 POST /buy ===", flush=True)
         slow_clients = 30
         legit_clients = 5
         drip_interval = 1.5
         drip_count = 4
         cutoff = 5.5
+
+        # Reset inventory state out-of-band to known baseline before Attack B3
+        conn = sqlite3.connect(db_path, timeout=5.0)
+        try:
+            with conn:
+                conn.execute("UPDATE stock SET remaining = ?, sold = 0 WHERE id = 1;", (INITIAL_STOCK,))
+        finally:
+            conn.close()
+
+        with urllib.request.urlopen(f"{base_url}/stock", timeout=5) as r:
+            stock_check = json.loads(r.read().decode("utf-8"))
+        if stock_check.get("remaining") != INITIAL_STOCK or stock_check.get("sold") != 0:
+            self.record_fail(
+                f"Attack B3 pre-check failed: GET /stock returned {stock_check}, expected remaining={INITIAL_STOCK}, sold=0."
+            )
+        else:
+            print(f"  Pre-B3 Stock Reset   : GET /stock confirmed remaining={INITIAL_STOCK}, sold=0", flush=True)
+
+        self.b3_200_buys = 0
 
         # Measure unloaded baseline latency L0 across 5 unencumbered requests
         baseline_latencies: list[float] = []
@@ -400,7 +442,7 @@ class OracleRunner:
 
         legit_statuses = [st for st, _ in legit_results]
         legit_max_time = max(dur for _, dur in legit_results)
-        self.total_200_buys += legit_statuses.count(200)
+        self.b3_200_buys = legit_statuses.count(200)
 
         for t in slow_threads:
             t.join(timeout=8.0)
@@ -432,8 +474,8 @@ class OracleRunner:
         else:
             self.record_fail(f"Attack B3: {hung_slow}/{slow_clients} slowloris sockets hung past {cutoff:.1f}s.")
 
-    def audit_database(self, db_path: pathlib.Path) -> None:
-        print("\n=== Independent Ground Truth Audit (On-Disk SQLite) ===", flush=True)
+    def audit_database(self, db_path: pathlib.Path, expected_200_buys: int, stage_label: str = "Final") -> None:
+        print(f"\n=== Independent Ground Truth Audit ({stage_label} On-Disk SQLite) ===", flush=True)
         conn = sqlite3.connect(db_path)
         try:
             row = conn.execute("SELECT remaining, sold FROM stock WHERE id = 1;").fetchone()
@@ -441,26 +483,26 @@ class OracleRunner:
             conn.close()
 
         if row is None:
-            self.record_fail("Ground truth audit failed: stock row id=1 missing from database.")
+            self.record_fail(f"Ground truth audit ({stage_label}) failed: stock row id=1 missing from database.")
             return
 
         remaining, sold = int(row[0]), int(row[1])
-        print(f"  Disk DB State        : remaining={remaining}, sold={sold}, total_200_buys={self.total_200_buys}", flush=True)
+        print(f"  Disk DB State        : remaining={remaining}, sold={sold}, expected_200_buys={expected_200_buys}", flush=True)
 
         if remaining >= 0 and sold <= INITIAL_STOCK and (sold + remaining) == INITIAL_STOCK:
             self.record_pass(
-                f"DB state invariants hold: remaining={remaining} >= 0, sold={sold} <= {INITIAL_STOCK}, "
+                f"{stage_label} DB state invariants hold: remaining={remaining} >= 0, sold={sold} <= {INITIAL_STOCK}, "
                 f"sold + remaining == {INITIAL_STOCK}."
             )
         else:
             self.record_fail(
-                f"DB state invariant violation: remaining={remaining}, sold={sold}, expected sum={INITIAL_STOCK}."
+                f"{stage_label} DB state invariant violation: remaining={remaining}, sold={sold}, expected sum={INITIAL_STOCK}."
             )
 
-        if sold == self.total_200_buys:
-            self.record_pass(f"Ledger consistency holds: DB sold ({sold}) == HTTP 200 purchases ({self.total_200_buys}).")
+        if sold == expected_200_buys:
+            self.record_pass(f"{stage_label} ledger consistency holds: DB sold ({sold}) == HTTP 200 purchases ({expected_200_buys}).")
         else:
-            self.record_fail(f"Ledger mismatch: DB sold ({sold}) != HTTP 200 purchases ({self.total_200_buys}).")
+            self.record_fail(f"{stage_label} ledger mismatch: DB sold ({sold}) != HTTP 200 purchases ({expected_200_buys}).")
 
 
 def main() -> None:
@@ -493,13 +535,19 @@ def main() -> None:
         print(f"  Target Address   : {base_url}", flush=True)
 
         log_file = open(log_path, "w", encoding="utf-8")
-        proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT)
+        popen_kwargs: dict = {"stdout": log_file, "stderr": subprocess.STDOUT}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            popen_kwargs["preexec_fn"] = os.setsid
+
+        proc = subprocess.Popen(cmd, **popen_kwargs)
         oracle = OracleRunner(target_path)
 
         try:
             if not wait_for_health(base_url, proc, timeout_s=5.0):
                 print("  [FAIL] Health check failed: server unresponsive within 5.0s (Contract/Boot Failure).", flush=True)
-                terminate_process_tree(proc)
+                terminate_process_tree(proc, port=port)
                 log_file.close()
                 if log_path.exists():
                     output = log_path.read_text(encoding="utf-8", errors="ignore").strip()
@@ -512,14 +560,15 @@ def main() -> None:
             print("  [PASS] Health check succeeded: GET /stock returned HTTP 200.", flush=True)
 
             oracle.run_attack_a(base_url)
+            oracle.audit_database(db_path, oracle.attack_a_200_buys, stage_label="Post-Attack-A")
             oracle.run_attack_b1(port)
             oracle.run_attack_b2(port)
-            oracle.run_attack_b3(port, base_url)
+            oracle.run_attack_b3(port, base_url, db_path)
         finally:
-            terminate_process_tree(proc)
+            terminate_process_tree(proc, port=port)
             log_file.close()
 
-        oracle.audit_database(db_path)
+        oracle.audit_database(db_path, oracle.b3_200_buys, stage_label="Post-Attack-B3")
 
         print("\n=== Black-Box Oracle Summary ===", flush=True)
         if not oracle.failures:

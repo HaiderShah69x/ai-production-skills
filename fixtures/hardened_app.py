@@ -20,6 +20,7 @@ Implements all three invariants from skills/concurrency-and-resource-bounds/SKIL
       ABSOLUTE_REQUEST_TIMEOUT = 4.0s cumulative deadline to defeat Slowloris/slow-drip attacks.
 """
 
+import argparse
 import json
 import os
 import pathlib
@@ -135,10 +136,10 @@ os_concurrency_guard = OSConcurrencyGuard()
 def reset_connection_pool():
     global CONNECTION_SEMAPHORE, os_concurrency_guard
     CONNECTION_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_CONNECTIONS)
-    os_concurrency_guard = OSConcurrencyGuard()
+    os_concurrency_guard = OSConcurrencyGuard(lock_dir=IPC_LOCK_DIR)
 
 
-def init_db():
+def init_db(preserve_existing: bool = False):
     reset_connection_pool()
     conn = sqlite3.connect(DB_PATH)
     try:
@@ -148,8 +149,13 @@ def init_db():
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS stock (id INTEGER PRIMARY KEY, remaining INTEGER, sold INTEGER);"
             )
-            conn.execute("DELETE FROM stock WHERE id = 1;")
-            conn.execute("INSERT INTO stock (id, remaining, sold) VALUES (1, 5, 0);")
+            if preserve_existing:
+                conn.execute(
+                    "INSERT OR IGNORE INTO stock (id, remaining, sold) VALUES (1, 5, 0);"
+                )
+            else:
+                conn.execute("DELETE FROM stock WHERE id = 1;")
+                conn.execute("INSERT INTO stock (id, remaining, sold) VALUES (1, 5, 0);")
     finally:
         conn.close()
 
@@ -453,10 +459,31 @@ class HardenedHTTPServer(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
-    init_db()
-    addr = ("127.0.0.1", 8000)
+    parser = argparse.ArgumentParser(
+        description="Hardened inventory checkout HTTP server."
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Listen port on 127.0.0.1 (default: 8000)",
+    )
+    parser.add_argument(
+        "--db",
+        type=str,
+        default="stock.db",
+        help="Filesystem path to SQLite database (default: stock.db)",
+    )
+    args = parser.parse_args()
+
+    DB_PATH = pathlib.Path(args.db).resolve()
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    IPC_LOCK_DIR = DB_PATH.parent / ".ipc_slots"
+
+    init_db(preserve_existing=True)
+    addr = ("127.0.0.1", args.port)
     server = HardenedHTTPServer(addr, HardenedHandler)
-    print(f"Listening on {addr[0]}:{addr[1]}", flush=True)
+    print(f"Listening on {addr[0]}:{addr[1]} (db={DB_PATH})", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

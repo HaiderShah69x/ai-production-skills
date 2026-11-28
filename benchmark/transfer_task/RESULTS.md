@@ -4,13 +4,16 @@
 
 ### 1. Research Claim Defended
 
-On an out-of-distribution asynchronous ledger and streaming CSV task (N=12 across 4 arms):
-- Unguided baseline (0/3) and length-matched hygiene placebo (0/3) failed ingress caps and slow-header checks (0/6 combined).
-- High-level specification prompt passed 2/3 (omitted transport-level timeouts in 1 run).
-- Structured engineering skill passed 3/3 across dual-process persistence, constant-memory chunked streaming, transport deadlines, disconnect atomicity, and idempotency replays.
-- The data demonstrates that topical systems engineering guidance significantly reduces omission of production boundaries (5/6 vs 0/6), while statistically distinguishing the skill from a concise specification prompt requires higher replication (N >= 20).
+Across this exploratory transfer evaluation (N=12 across 4 arms), candidates receiving topical systems-engineering guidance passed 5/6 runs, compared with 0/6 for candidates receiving no topical systems guidance (Control 0/3, Placebo 0/3). The full skill-assisted condition passed 3/3 runs, while a concise one-line security specification passed 2/3 (omitting transport-level timeouts in 1 run). These results suggest that explicit engineering guidance reduces recurring omissions in resource-bounded concurrency implementations. The small sample size (N=3 per arm) does not establish whether the full skill provides a statistically reliable advantage over a concise, explicit security specification.
 
-### 2. Known Limitations & Methodology
+### 2. Invariant Notes
+
+- **Note on T2 (Ingress Bounds):** Control and Placebo prompts did not specify an explicit size cap; candidates like `control/run_02.py` and `placebo/run_02.py` avoided buffering oversized chunked bodies (`+0.0 KB` RSS delta because they defaulted missing `Content-Length` to `0` and returned HTTP 200 without reading the chunked stream) but did not reject oversized payloads with HTTP 413.
+- **Note on T7 (Idempotency):** The one-line specification explicitly requested replay safety, while Control and Placebo prompts did not mention idempotency.
+- **Note on T3 (Slow Headers):** `one_line/run_01.py` failed T3 because it used FastAPI + Uvicorn and scoped `asyncio.wait_for` deadlines inside application route handlers rather than at the ASGI/transport header-parsing boundary (`run_02.py` and `run_03.py` used raw `asyncio.start_server` with per-line header deadlines).
+- **Note on Code Diversity (Treatment Arm):** All three treatment candidates (`run_01.py`, `run_02.py`, `run_03.py`) used raw `asyncio.start_server` HTTP/1.1 with stdlib only and `asyncio.Semaphore`, but exhibited substantial structural variation (pair-wise sequence similarity `0.363`–`0.561`, `427`–`624` unified diff lines): `run_01.py` (430 lines) kept `/accounts` and `/transfer` SQLite calls inline in `handle_client`; `run_02.py` (394 lines) decomposed the request lifecycle into `read_header_phase`, `read_body_phase`, `stream_import_phase`, and `execute_transfer`; `run_03.py` (380 lines) extracted `sync_get_accounts` and `sync_transfer` and offloaded them via `asyncio.to_thread`.
+
+### 3. Known Limitations & Methodology
 
 - Evaluated single frontier LLM under fixed temperature and test harness.
 - Small pilot sample size (N=3 per arm).

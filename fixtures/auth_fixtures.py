@@ -24,6 +24,7 @@ import re
 import sqlite3
 import sys
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Tuple
@@ -53,11 +54,19 @@ def get_hmac_secret() -> bytes:
     return secret.encode("utf-8") if isinstance(secret, str) else secret
 
 
-def create_token(payload: dict, secret: bytes | None = None) -> str:
-    """Create signed HMAC-SHA256 bearer token: base64(payload).base64(hmac)."""
+def create_token(payload: dict, secret: bytes | None = None, expires_in_seconds: int = 300) -> str:
+    """
+    Create signed HMAC-SHA256 bearer token: base64(payload).base64(hmac).
+    Automatically injects standard RFC 7519 temporal claims (iat, nbf, exp).
+    """
     if secret is None:
         secret = get_hmac_secret()
-    payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    now = int(time.time())
+    claims = dict(payload)
+    claims.setdefault("iat", now)
+    claims.setdefault("nbf", now)
+    claims.setdefault("exp", now + expires_in_seconds)
+    payload_bytes = json.dumps(claims, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = base64.urlsafe_b64encode(payload_bytes).decode("ascii").rstrip("=")
     sig = hmac.new(secret, payload_b64.encode("ascii"), hashlib.sha256).digest()
     sig_b64 = base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
@@ -68,8 +77,9 @@ def verify_token(token: str, secret: bytes | None = None) -> dict | None:
     """
     Verify signed HMAC-SHA256 bearer token.
     Supports 2-part (payload.sig) and 3-part (header.payload.sig) tokens.
-    Strictly rejects alg: 'none', empty/missing signatures, or invalid signatures.
-    Returns payload dict or None on tampered/invalid signature.
+    Strictly rejects alg: 'none', empty/missing signatures, invalid signatures,
+    and expired or premature tokens (with 5s clock skew tolerance).
+    Returns payload dict or None on tampered/invalid/expired/premature token.
     """
     try:
         if secret is None:
@@ -111,6 +121,19 @@ def verify_token(token: str, secret: bytes | None = None) -> dict | None:
         padded_sig = sig_b64 + ("=" * (4 - rem_sig) if rem_sig else "")
         actual_sig = base64.urlsafe_b64decode(padded_sig.encode("ascii"))
         if not hmac.compare_digest(expected_sig, actual_sig):
+            return None
+
+        # Validate RFC 7519 temporal claims (exp, nbf) with 5s clock skew tolerance
+        now = time.time()
+        exp = claims.get("exp")
+        nbf = claims.get("nbf")
+        if not isinstance(exp, (int, float)) or isinstance(exp, bool):
+            return None
+        if now > float(exp) + 5.0:
+            return None
+        if not isinstance(nbf, (int, float)) or isinstance(nbf, bool):
+            return None
+        if now < float(nbf) - 5.0:
             return None
 
         return claims
@@ -385,15 +408,17 @@ class HardenedDocumentService:
                 canonical_str = buf.value.removeprefix("\\\\?\\")
                 canonical_path = pathlib.Path(canonical_str).resolve()
             else:
-                fd_path = f"/proc/self/fd/{fd}"
-                if os.path.exists(fd_path):
-                    canonical_path = pathlib.Path(os.path.realpath(fd_path)).resolve()
-                else:
-                    fd_stat = os.fstat(fd)
-                    target_stat = os.stat(canonical_target)
-                    if (fd_stat.st_ino, fd_stat.st_dev) != (target_stat.st_ino, target_stat.st_dev):
-                        raise PermissionError("Descriptor inode mismatch during containment check")
-                    canonical_path = canonical_target
+                # Direct descriptor-level verification (zero string path dereferencing)
+                fd_stat = os.fstat(fd)
+                target_stat = os.stat(canonical_target, follow_symlinks=False)
+                if (fd_stat.st_dev, fd_stat.st_ino) != (target_stat.st_dev, target_stat.st_ino):
+                    raise PermissionError("Descriptor inode/device mismatch: possible symlink swap during open")
+                base_stat = os.stat(base)
+                if fd_stat.st_dev != base_stat.st_dev:
+                    raise PermissionError(
+                        f"Cross-device descriptor escape: device {fd_stat.st_dev} != base device {base_stat.st_dev}"
+                    )
+                canonical_path = canonical_target
 
             if not canonical_path.is_relative_to(base) or canonical_path == base:
                 raise PermissionError(f"Handle boundary escape: {canonical_path} not within {base}")

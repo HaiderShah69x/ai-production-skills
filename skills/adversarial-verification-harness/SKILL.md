@@ -94,10 +94,10 @@ Test runners must prove their vigilance against programmatically generated defec
       sys.exit(2)  # Zero-collection / test-omission failure
   ```
 - **Automated AST Mutation Engine:**
-  The harness runner parses the production target AST across multi-step domain logic (e.g. transfers, fee calculations, audit logs) and programmatically injects mutations:
-  1. *Comparison Inversions:* `Gt` <-> `LtE`, `GtE` <-> `Lt`, `Eq` <-> `NotEq` (flipping boundary conditions).
+  The harness runner parses the production target AST across multi-step domain logic and state-driven workflows (e.g. transfers, fee calculations, state-machine settlement transitions `PENDING -> PROCESSING -> SETTLED / FAILED / REFUNDED`, idempotency key guards, audit logs) and programmatically injects mutations:
+  1. *Comparison & Membership Inversions:* `Gt` <-> `LtE`, `GtE` <-> `Lt`, `Eq` <-> `NotEq`, `In` <-> `NotIn`, `Is` <-> `IsNot` (flipping boundary and state-machine membership checks).
   2. *Boundary Equality Mutations:* Strict vs non-strict inequalities: `Lt` <-> `LtE`, `Gt` <-> `GtE` (catching off-by-one boundary leaks where exact balance or capacity is tested).
-  3. *Boolean Inversions:* `Constant(value=True)` <-> `Constant(value=False)` (flipping validation outcomes).
+  3. *Boolean & Logical Inversions:* `Constant(value=True)` <-> `Constant(value=False)`, `BoolOp(And <-> Or)`, and `UnaryOp(Not)` stripping (flipping idempotency and validation guards).
   4. *Arithmetic Inversions:* `Add` <-> `Sub`, `Mult` <-> `FloorDiv` on binary operations and `AugAssign` (catching reversed deduction/credit arithmetic).
   5. *Statement Stripping & Deletion:* Replacing state mutation `AugAssign` (deductions / credits) or `Call` expressions (e.g. audit logging calls) with `Pass`.
   6. *Argument Order Swapping:* Inverting parameter ordering on function calls (`Call.args[0] <-> Call.args[1]`) to detect positional parameter mixups.
@@ -108,6 +108,10 @@ Test runners must prove their vigilance against programmatically generated defec
   For every generated mutant, the test suite must execute and terminate with a non-zero exit code (`exit code != 0`).
   $$\text{Mutation Score} = \left( \frac{\text{Mutants Killed}}{\text{Total Mutants}} \right) \times 100 \ge 90\%$$
   The mutation engine must discover at least 20 distinct valid mutants across multi-method services. Any mutant that slips through unnoticed indicates a gap or vague assertion in the test suite.
+- **Equivalent Mutant Triage vs Fatal Semantic Mutants:**
+  - **Equivalent Mutants (Functional No-Ops):** Mutations that alter AST syntax but preserve identical runtime behavior (e.g., zero-offset arithmetic, no-op statement shifts, or AST transformations producing identical compiled bytecode instruction streams). Because no behavioral test can kill an equivalent mutant, retaining them in the denominator artificially penalizes vigilance scores.
+    The harness incorporates an `equivalent_mutant_guard` to compare compiled bytecode instruction sequences (`dis.get_instructions()`) and classify functional no-ops. When triage filtering is enabled, equivalent mutants are flagged and excluded from the denominator.
+  - **Fatal Semantic Mutants:** Mutations that alter control flow, invert comparison operators, change boundary inequalities, flip booleans, invert arithmetic, or strip balance mutations. Every fatal mutant MUST be detected and killed by the test suite.
 - **Deterministic Exit Codes:**
   - Collection guard violation: Exit Code 2.
   - Test suite assertion failure or mutation score < 90%: Exit Code 1.
@@ -136,7 +140,8 @@ Test runners must prove their vigilance against programmatically generated defec
 - [ ] Zero empty `except` blocks; expected exceptions verified explicitly.
 - [ ] Core business components and security validators executed without mocks.
 - [ ] Collection guard active (`TESTS_RUN >= MINIMUM`, exit code 2 on failure).
-- [ ] Automated AST mutation engine generates >= 15 syntactically valid mutants.
+- [ ] Automated AST mutation engine generates >= 45 syntactically valid mutants across state-machine and domain logic.
+- [ ] Equivalent mutant guard active to classify and triage functional bytecode no-ops vs fatal semantic defects.
 - [ ] Boundary equality tests cover exact limit values (killing strict vs non-strict inequality mutants).
 - [ ] Mutation kill score >= 90% achieved against AST mutants.
 - [ ] Clean reference implementation passes 100% with exit code 0.

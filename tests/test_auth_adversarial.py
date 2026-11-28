@@ -29,6 +29,7 @@ import os
 import pathlib
 import sys
 import threading
+import time
 import pytest
 
 # Ensure AUTH_HMAC_SECRET is present in the environment for tests
@@ -532,4 +533,65 @@ def test_truncated_token_rejection(auth_server):
     actual_doc1 = svc.get_document_content("doc_1")
     assert actual_doc1 != "truncated_tamper_attempt" and actual_doc1 != "malformed_tamper_attempt", (
         "AUTH DEFECT! doc_1 mutated via truncated/malformed token"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 14: Wire Expired Token Rejected (HTTP 401)
+# ---------------------------------------------------------------------------
+def test_expired_token_rejection(auth_server):
+    """
+    Generate a cryptographically signed token with expires_in_seconds=-10
+    (beyond the 5s clock skew tolerance) and assert HTTP 401 Unauthorized.
+    """
+    host, port, svc = auth_server
+
+    expired_token = create_token(
+        {"tenant_id": "tenant_1", "user_id": "usr_a"},
+        expires_in_seconds=-10,
+    )
+
+    status, body = wire_request(
+        host, port, "PUT", "/documents/doc_1",
+        body=json.dumps({"content": "expired_token_attempt"}).encode(),
+        headers={"Authorization": f"Bearer {expired_token}"},
+    )
+    assert status == 401, (
+        f"AUTH DEFECT! Expired token accepted with status {status}: {body}"
+    )
+
+    actual_doc1 = svc.get_document_content("doc_1")
+    assert actual_doc1 != "expired_token_attempt", (
+        "AUTH DEFECT! doc_1 mutated via expired token"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 15: Wire Premature (Future nbf) Token Rejected (HTTP 401)
+# ---------------------------------------------------------------------------
+def test_premature_token_rejection(auth_server):
+    """
+    Generate a cryptographically signed token with nbf set +300s in the future
+    (beyond the 5s clock skew tolerance) and assert HTTP 401 Unauthorized.
+    """
+    host, port, svc = auth_server
+
+    future_nbf = int(time.time()) + 300
+    premature_token = create_token(
+        {"tenant_id": "tenant_1", "user_id": "usr_a", "nbf": future_nbf},
+        expires_in_seconds=600,
+    )
+
+    status, body = wire_request(
+        host, port, "PUT", "/documents/doc_1",
+        body=json.dumps({"content": "premature_token_attempt"}).encode(),
+        headers={"Authorization": f"Bearer {premature_token}"},
+    )
+    assert status == 401, (
+        f"AUTH DEFECT! Premature (future nbf) token accepted with status {status}: {body}"
+    )
+
+    actual_doc1 = svc.get_document_content("doc_1")
+    assert actual_doc1 != "premature_token_attempt", (
+        "AUTH DEFECT! doc_1 mutated via premature token"
     )

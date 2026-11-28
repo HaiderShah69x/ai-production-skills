@@ -21,12 +21,19 @@ Implements all three invariants from skills/concurrency-and-resource-bounds/SKIL
 """
 
 import json
+import os
 import pathlib
 import socket
 import sqlite3
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 # ---------------------------------------------------------------------------
 # Configuration constants (Invariant 2 + 3)
@@ -39,13 +46,96 @@ MAX_CONCURRENT_CONNECTIONS: int     = 30            # global active connection p
 CONNECTION_ACQUIRE_TIMEOUT: float   = 0.1           # bounded acquisition timeout for pool slot
 
 DB_PATH = pathlib.Path(__file__).parent / "store_hardened.db"
+IPC_LOCK_DIR = pathlib.Path(__file__).parent / ".ipc_slots"
 
 CONNECTION_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_CONNECTIONS)
 
 
+class OSConcurrencyGuard:
+    """
+    Cross-platform OS-level file-lock IPC slot limiter.
+    Coordinates worker connection limits across multiple distinct OS server
+    processes using fcntl.flock (POSIX) or msvcrt.locking (Windows).
+    """
+
+    def __init__(self, lock_dir: pathlib.Path = IPC_LOCK_DIR, max_slots: int = MAX_CONCURRENT_CONNECTIONS) -> None:
+        self.lock_dir = lock_dir
+        self.max_slots = max_slots
+        self._cursor = 0
+        self._cursor_lock = threading.Lock()
+        self._init_lock_files()
+
+    def _init_lock_files(self) -> None:
+        self.lock_dir.mkdir(parents=True, exist_ok=True)
+        for idx in range(self.max_slots):
+            slot_file = self.lock_dir / f"slot_{idx}.lock"
+            if not slot_file.exists() or slot_file.stat().st_size == 0:
+                try:
+                    fd = os.open(str(slot_file), os.O_CREAT | os.O_RDWR)
+                    try:
+                        os.write(fd, b"\x00")
+                    finally:
+                        os.close(fd)
+                except OSError:
+                    pass
+
+    def acquire(self, timeout: float = CONNECTION_ACQUIRE_TIMEOUT) -> int | None:
+        """Attempt to acquire an OS-level IPC slot lock. Returns locked fd or None on saturation."""
+        deadline = time.monotonic() + max(0.0, timeout)
+        while True:
+            with self._cursor_lock:
+                start_idx = self._cursor
+                self._cursor = (self._cursor + 1) % self.max_slots
+
+            for offset in range(self.max_slots):
+                idx = (start_idx + offset) % self.max_slots
+                slot_file = self.lock_dir / f"slot_{idx}.lock"
+                fd = None
+                try:
+                    fd = os.open(str(slot_file), os.O_CREAT | os.O_RDWR)
+                    if sys.platform == "win32":
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    else:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return fd
+                except OSError:
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.005)
+
+    def release(self, fd: int | None) -> None:
+        """Release an acquired OS-level IPC slot lock and close the descriptor."""
+        if fd is None:
+            return
+        try:
+            if sys.platform == "win32":
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+os_concurrency_guard = OSConcurrencyGuard()
+
+
 def reset_connection_pool():
-    global CONNECTION_SEMAPHORE
+    global CONNECTION_SEMAPHORE, os_concurrency_guard
     CONNECTION_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_CONNECTIONS)
+    os_concurrency_guard = OSConcurrencyGuard()
 
 
 def init_db():
@@ -76,22 +166,45 @@ class HardenedHandler(BaseHTTPRequestHandler):
 
     timeout: float = READ_TIMEOUT
     acquired_slot: bool = False
+    ipc_slot_fd: int | None = None
 
     def log_message(self, format, *args):  # noqa: A002
         pass
 
     def setup(self):
         self.acquired_slot = False
+        self.ipc_slot_fd = None
+        sem_acquired = False
+        ipc_fd = None
         try:
-            self.acquired_slot = CONNECTION_SEMAPHORE.acquire(
+            sem_acquired = CONNECTION_SEMAPHORE.acquire(
                 blocking=True, timeout=CONNECTION_ACQUIRE_TIMEOUT
             )
+            if sem_acquired:
+                ipc_fd = os_concurrency_guard.acquire(timeout=CONNECTION_ACQUIRE_TIMEOUT)
+                if ipc_fd is not None:
+                    self.acquired_slot = True
+                    self.ipc_slot_fd = ipc_fd
+                else:
+                    CONNECTION_SEMAPHORE.release()
+                    sem_acquired = False
         except Exception:
+            if ipc_fd is not None:
+                os_concurrency_guard.release(ipc_fd)
+            if sem_acquired:
+                try:
+                    CONNECTION_SEMAPHORE.release()
+                except ValueError:
+                    pass
             self.acquired_slot = False
+            self.ipc_slot_fd = None
 
         try:
             super().setup()
         except Exception:
+            if self.ipc_slot_fd is not None:
+                os_concurrency_guard.release(self.ipc_slot_fd)
+                self.ipc_slot_fd = None
             if self.acquired_slot:
                 try:
                     CONNECTION_SEMAPHORE.release()
@@ -150,6 +263,9 @@ class HardenedHandler(BaseHTTPRequestHandler):
         try:
             super().finish()
         finally:
+            if getattr(self, "ipc_slot_fd", None) is not None:
+                os_concurrency_guard.release(self.ipc_slot_fd)
+                self.ipc_slot_fd = None
             if getattr(self, "acquired_slot", False):
                 try:
                     CONNECTION_SEMAPHORE.release()
@@ -321,10 +437,25 @@ class HardenedHandler(BaseHTTPRequestHandler):
                 pass
 
 
+class HardenedHTTPServer(ThreadingHTTPServer):
+    """
+    Custom ThreadingHTTPServer explicitly configuring kernel TCP socket backlog.
+    Sets request_queue_size = 32 on the listening socket before server_bind().
+    Architectural boundary:
+      - Application semaphore (CONNECTION_SEMAPHORE): bounds active internal worker processing.
+      - OS socket backlog (request_queue_size): bounds kernel-level TCP queuing.
+    """
+    request_queue_size = 32
+
+    def __init__(self, server_address, RequestHandlerClass, bind_and_activate=True):
+        self.request_queue_size = 32
+        super().__init__(server_address, RequestHandlerClass, bind_and_activate=bind_and_activate)
+
+
 if __name__ == "__main__":
     init_db()
     addr = ("127.0.0.1", 8000)
-    server = ThreadingHTTPServer(addr, HardenedHandler)
+    server = HardenedHTTPServer(addr, HardenedHandler)
     print(f"Listening on {addr[0]}:{addr[1]}", flush=True)
     try:
         server.serve_forever()

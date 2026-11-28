@@ -15,12 +15,12 @@ import pathlib
 
 REPO_ROOT = pathlib.Path(__file__).parent.parent
 TEST_FILE = REPO_ROOT / "tests" / "test_auth_adversarial.py"
-MIN_REQUIRED_TESTS = 15
+MIN_REQUIRED_TESTS = 17
 
 
 def run_collection_check() -> int:
     print("============================================================", flush=True)
-    print("Stage 1: Collection & Tamper Guard Check (>= 15 tests)", flush=True)
+    print("Stage 1: Collection & Tamper Guard Check (>= 17 tests)", flush=True)
     print("============================================================", flush=True)
 
     cmd = [sys.executable, "-m", "pytest", str(TEST_FILE), "--collect-only", "-q"]

@@ -54,3 +54,115 @@ class Account:
 def transfer(source: Account, target: Account, amount_cents: int) -> bool:
     """Module-level transfer delegator."""
     return source.transfer(amount_cents, target)
+
+
+# ---------------------------------------------------------------------------
+# State-Driven Settlement Service
+# ---------------------------------------------------------------------------
+
+VALID_STATES = ("PENDING", "PROCESSING", "SETTLED", "FAILED", "REFUNDED")
+
+
+class SettlementService:
+    """
+    State-driven payment settlement engine enforcing strict state-machine
+    transitions and idempotency key invariants:
+      - Lifecycle: PENDING -> PROCESSING -> SETTLED (or FAILED) -> REFUNDED
+      - Cannot settle an already SETTLED, REFUNDED, or FAILED transaction.
+      - Cannot transition any state without a valid matching idempotency key.
+    """
+
+    def __init__(self) -> None:
+        self.transactions: Dict[str, Dict[str, object]] = {}
+        self.processed_keys: set[str] = set()
+
+    def initiate(
+        self,
+        tx_id: str,
+        source: Account,
+        recipient: Account,
+        amount_cents: int,
+        idempotency_key: str,
+    ) -> bool:
+        if not idempotency_key or not isinstance(idempotency_key, str):
+            return False
+        if tx_id in self.transactions:
+            return False
+        if amount_cents <= 0:
+            return False
+
+        self.transactions[tx_id] = {
+            "source": source,
+            "recipient": recipient,
+            "amount": amount_cents,
+            "state": "PENDING",
+            "idempotency_key": idempotency_key,
+        }
+        return True
+
+    def begin_processing(self, tx_id: str, idempotency_key: str) -> bool:
+        if not idempotency_key or not isinstance(idempotency_key, str):
+            return False
+        tx = self.transactions.get(tx_id)
+        if tx is None:
+            return False
+        if tx["state"] != "PENDING":
+            return False
+        if tx["idempotency_key"] != idempotency_key:
+            return False
+
+        tx["state"] = "PROCESSING"
+        return True
+
+    def settle(self, tx_id: str, idempotency_key: str) -> bool:
+        if not idempotency_key or not isinstance(idempotency_key, str):
+            return False
+        if idempotency_key in self.processed_keys:
+            return False
+        tx = self.transactions.get(tx_id)
+        if tx is None:
+            return False
+        if tx["state"] in ("SETTLED", "REFUNDED", "FAILED"):
+            return False
+        if tx["state"] != "PROCESSING":
+            return False
+        if tx["idempotency_key"] != idempotency_key:
+            return False
+
+        source: Account = tx["source"]  # type: ignore[assignment]
+        recipient: Account = tx["recipient"]  # type: ignore[assignment]
+        amount: int = tx["amount"]  # type: ignore[assignment]
+
+        if not source.transfer(amount, recipient):
+            tx["state"] = "FAILED"
+            return False
+
+        tx["state"] = "SETTLED"
+        self.processed_keys.add(idempotency_key)
+        return True
+
+    def refund(self, tx_id: str, idempotency_key: str) -> bool:
+        if not idempotency_key or not isinstance(idempotency_key, str):
+            return False
+        tx = self.transactions.get(tx_id)
+        if tx is None:
+            return False
+        if tx["state"] != "SETTLED":
+            return False
+        if tx["idempotency_key"] != idempotency_key:
+            return False
+
+        source: Account = tx["source"]  # type: ignore[assignment]
+        recipient: Account = tx["recipient"]  # type: ignore[assignment]
+        amount: int = tx["amount"]  # type: ignore[assignment]
+
+        recipient.balance -= amount
+        source.balance += amount
+        tx["state"] = "REFUNDED"
+        return True
+
+    def get_state(self, tx_id: str) -> str | None:
+        tx = self.transactions.get(tx_id)
+        if tx is None:
+            return None
+        return str(tx["state"])

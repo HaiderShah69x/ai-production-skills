@@ -187,6 +187,10 @@ or cumulative deadline breach without starving concurrent legitimate traffic.
   or **HTTP 429 Too Many Requests** (`{"error": "connection_pool_exhausted"}`) and
   cleanly closed without spawning unbounded worker threads or consuming server memory.
   Pool permits must be strictly released in a `finally` block when the connection closes.
+- **Architectural Boundary — Application Semaphores, IPC Slot Guards & OS Socket Backlog:**
+  - **Single-Process Thread Semaphores (`BoundedSemaphore`):** Manage active internal worker pool limits within a single Python process address space. Fast-rejects excess threads with HTTP 503 without allocating request buffers, but cannot coordinate across separate OS worker processes.
+  - **Multi-Process IPC Slot Bounding (`os_concurrency_guard`):** Coordinates global concurrency backpressure across multiple distinct OS server processes (e.g., Gunicorn/Uvicorn multi-worker pools) using OS-level file-lock token buckets (`fcntl.flock` on POSIX / `msvcrt.locking` on Windows). Guarantees aggregate concurrency never exceeds the global slot ceiling even when workers run in isolated memory spaces.
+  - **OS Socket Backlogs (`request_queue_size = 32`):** Manage kernel-level TCP queuing on the listening socket before `accept()`. Servers must explicitly configure `request_queue_size` (e.g. `32`) prior to `server_bind()` to bound the OS TCP listen/SYN queue, preventing kernel memory exhaustion from unaccepted TCP connections under connection bursts or SYN floods.
 - **Enforce Dual Deadlines (Idle Timeout + Absolute Request Deadline):**
   - **Per-read/write Idle Timeout (`READ_TIMEOUT`):** Reclaims dead sockets when no bytes
     are received within an idle window (e.g., 2.0s).
@@ -297,6 +301,8 @@ Send requests exceeding `MAX_BODY_SIZE`:
 - [ ] `MAX_BODY_SIZE` constant defined and enforced upfront via `Content-Length`.
 - [ ] Incremental byte-counting streaming loop active for chunked/streaming/decompressed payloads.
 - [ ] Global active connection limiter (`BoundedSemaphore`) and fast-reject HTTP 503 on pool saturation.
+- [ ] Multi-process OS-level IPC slot limiter (`os_concurrency_guard` via `fcntl.flock` / `msvcrt.locking`) active across worker processes.
+- [ ] Explicit OS socket backlog (`request_queue_size = 32`) set before `server_bind()` to bound kernel TCP queuing.
 - [ ] Dual timeouts active: idle read/write timeout AND absolute request deadline.
 - [ ] `defer` / `finally` / `using` guarantees connection cleanup on all paths.
 - [ ] Concurrent quota test included and passing.

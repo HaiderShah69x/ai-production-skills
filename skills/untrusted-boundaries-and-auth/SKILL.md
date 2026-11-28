@@ -28,7 +28,7 @@ allowlists — verified against physical SQLite state, not in-memory mocks.
 **Authentication is not authorization.** Every SQL query that reads, updates, or deletes tenant- or user-scoped data **must** bind both `tenant_id` AND `owner_id` resolved from cryptographically verified HMAC-SHA256 bearer tokens directly in the WHERE clause.
 
 ### Requirements
-- **Cryptographic Token Verification:** All ingress requests to protected endpoints (`/documents/*`, `/files/*`) **must** present an `Authorization: Bearer <payload_b64>.<signature_b64>` (or 3-part `<header_b64>.<payload_b64>.<sig_b64>`) header. Tokens are signed with HMAC-SHA256 over canonical JSON payloads and verified via constant-time comparison (`hmac.compare_digest`). The HMAC secret **must** be dynamically injected via environment variables (`AUTH_HMAC_SECRET`) with no insecure default fallbacks. Missing, truncated, malformed, or tampered tokens, as well as tokens specifying `"alg": "none"`, must immediately receive **HTTP 401 Unauthorized**.
+- **Cryptographic Token Verification:** All ingress requests to protected endpoints (`/documents/*`, `/files/*`) **must** present an `Authorization: Bearer <payload_b64>.<signature_b64>` (or 3-part `<header_b64>.<payload_b64>.<sig_b64>`) header. Tokens are signed with HMAC-SHA256 over canonical JSON payloads and verified via constant-time comparison (`hmac.compare_digest`). The HMAC secret **must** be dynamically injected via environment variables (`AUTH_HMAC_SECRET`) with no insecure default fallbacks. Tokens must include standard RFC 7519 temporal claims (`iat`, `nbf`, `exp`) validated against `time.time()` with a bounded clock skew tolerance (`5s`): expired (`now > exp + 5`) or premature (`now < nbf - 5`) tokens, as well as missing, truncated, malformed, tampered, or `"alg": "none"` tokens, must immediately receive **HTTP 401 Unauthorized**.
 - **Trusted Dynamic Context Only:** The `tenant_id` and `user_id` bound into SQL queries **MUST** originate from verified token claims. Static or hardcoded service instance state (e.g. `session_tenant_id`) is strictly eliminated in favor of dynamic per-request token claim extraction.
 - **HTTP Parameter Pollution (HPP) Defense:** Route dispatchers and request handlers must strip query strings from path routing (e.g. `path.split("?", 1)[0]`). Multi-value query keys or conflicting parameters (`?tenant_id=tenant_2&tenant_id=tenant_1`) must never override verified token claims or leak data across tenant boundaries.
 - **Header Identity Spoofing Defense:** Untrusted ingress headers (such as `X-Tenant-ID`, `X-User-ID`, `X-Forwarded-User`, or `X-Original-Tenant`) must be completely ignored for identity resolution unless injected by a verified internal API gateway. Tenancy scoping must derive solely from verified cryptographic token signatures.
@@ -62,7 +62,7 @@ Every filesystem path resolved from client input **must** be canonically resolve
   and query the final canonical device volume path directly from the opened handle before reading:
   * On Windows (`sys.platform == "win32"`): resolve using `ctypes.windll.kernel32.GetFinalPathNameByHandleW` via `msvcrt.get_osfhandle(fd)`,
     strip device prefix namespaces (`\\?\`), and verify `canonical_path.is_relative_to(base_dir.resolve())`.
-  * On POSIX / macOS (`sys.platform != "win32"`): inspect descriptor containment via `/proc/self/fd/{fd}` or compare `os.fstat(fd)` against `os.stat(canonical_target)` to ensure device and inode parity with `O_NOFOLLOW`. Close the descriptor cleanly if containment fails.
+  * On POSIX / macOS (`sys.platform != "win32"`): enforce zero-string-dereference handle verification. Avoid string-based descriptor paths (e.g. `/proc/self/fd/`). Directly inspect descriptor stats using `os.fstat(fd)`: assert device and inode match `os.stat(canonical_target, follow_symlinks=False)` to guarantee descriptor consistency under `O_NOFOLLOW`, and verify device containment against the base directory (`fd_stat.st_dev == os.stat(base).st_dev`). Close the descriptor cleanly if containment fails.
 - **Symlink/Junction Dereferencing:** Both path resolution and handle inspection follow symlinks and junctions — the real underlying target must reside strictly inside `base`.
 - **Forbid String Replacement Sanitizers:** Never rely on stripping `../`, regex blacklists, or substring filters.
 
@@ -106,6 +106,8 @@ Synthetic dispatch mocks and hardcoded session properties are eliminated. Every 
 11. **Missing or Unsigned Header Rejection:** Issue PUT request with missing or unsigned Authorization header. Assert HTTP 401 Unauthorized.
 12. **Alg:None Token Rejection:** Transmit tokens setting `"alg": "none"` in payload or JWT header with empty/omitted signature. Assert HTTP 401 Unauthorized.
 13. **Truncated & Malformed Token Rejection:** Transmit tokens missing signature component or malformed base64 strings. Assert HTTP 401 Unauthorized.
+14. **Expired Token Rejection:** Transmit signed token with `exp` in the past beyond the 5s clock skew window (`expires_in_seconds=-10`). Assert HTTP 401 Unauthorized.
+15. **Premature Token Rejection:** Transmit signed token with `nbf` in the future beyond the 5s clock skew window (`nbf=+300s`). Assert HTTP 401 Unauthorized.
 
 ---
 
@@ -115,6 +117,7 @@ Synthetic dispatch mocks and hardcoded session properties are eliminated. Every 
 - [ ] `cursor.rowcount` verified after every UPDATE; rollback on mismatch.
 - [ ] Identity context bound dynamically from verified HMAC-SHA256 bearer tokens, never from client input or static instance variables.
 - [ ] `AUTH_HMAC_SECRET` injected dynamically from environment variables with no fallback to insecure defaults in hardened mode.
+- [ ] RFC 7519 temporal claims (`iat`, `nbf`, `exp`) enforced with 5s clock skew tolerance; expired and premature tokens rejected with HTTP 401.
 - [ ] HTTP Parameter Pollution blocked; query strings stripped from routes and ignored for auth.
 - [ ] Ingress identity headers (`X-Tenant-ID`, `X-User-ID`) ignored in favor of verified token signatures.
 - [ ] Missing, malformed, truncated, or tampered tokens, as well as alg:none tokens, rejected with HTTP 401.
@@ -122,7 +125,7 @@ Synthetic dispatch mocks and hardcoded session properties are eliminated. Every 
 - [ ] Windows reserved device names rejected case-insensitively.
 - [ ] Trailing dots/spaces stripped from path components.
 - [ ] Canonical resolution via `resolve()` + `is_relative_to(base)` enforced.
-- [ ] Handle-based path confinement verifies opened file descriptor via device handle (`GetFinalPathNameByHandleW` on Windows, `/proc/self/fd` or `fstat` with `O_NOFOLLOW` on POSIX) before reading.
+- [ ] Zero-string-dereference handle-based path confinement verifies opened file descriptor via device handle (`GetFinalPathNameByHandleW` on Windows, direct `os.fstat(fd)` device/inode checks with `O_NOFOLLOW` on POSIX) before reading.
 - [ ] Schema allowlist active — `tenant_id`, `owner_id`, `id`, `role` unwritable.
 - [ ] Live ephemeral loopback TCP sockets tested with `http.client.HTTPConnection`.
-- [ ] All 15 security test cases pass against hardened, fail against vulnerable.
+- [ ] All 17 security test cases pass against hardened, fail against vulnerable.

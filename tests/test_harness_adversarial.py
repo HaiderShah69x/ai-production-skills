@@ -193,3 +193,119 @@ def test_minimum_transfer_one_cent_succeeds():
     assert alice.audit_records[0] == {"event": "transfer_out", "account_id": "Alice", "amount": 1}
     assert len(bob.audit_records) == 1
     assert bob.audit_records[0] == {"event": "transfer_in", "account_id": "Bob", "amount": 1}
+
+
+def test_settlement_lifecycle_pending_processing_settled():
+    """Verify full state transition lifecycle: PENDING -> PROCESSING -> SETTLED."""
+    mod = get_banking_module()
+    svc = mod.SettlementService()
+    alice = mod.Account("Alice", balance=10000)
+    bob = mod.Account("Bob", balance=0)
+
+    assert svc.get_state("tx1") is None
+    assert svc.initiate("tx1", alice, bob, 2000, "idem-1") is True
+    assert svc.get_state("tx1") == "PENDING"
+
+    assert svc.begin_processing("tx1", "idem-1") is True
+    assert svc.get_state("tx1") == "PROCESSING"
+
+    assert svc.settle("tx1", "idem-1") is True
+    assert svc.get_state("tx1") == "SETTLED"
+    assert alice.balance == 7900
+    assert bob.balance == 2000
+
+
+def test_settlement_rejects_invalid_and_missing_idempotency_keys():
+    """Enforce strict idempotency key validation across every state transition."""
+    mod = get_banking_module()
+    svc = mod.SettlementService()
+    alice = mod.Account("Alice", balance=10000)
+    bob = mod.Account("Bob", balance=0)
+
+    assert svc.initiate("tx_bad", alice, bob, 500, "") is False
+    assert svc.initiate("tx_bad2", alice, bob, 500, None) is False  # type: ignore[arg-type]
+    assert svc.initiate("tx1", alice, bob, 500, "k1") is True
+
+    assert svc.begin_processing("tx1", "") is False
+    assert svc.begin_processing("tx1", None) is False  # type: ignore[arg-type]
+    assert svc.begin_processing("tx1", "wrong_key") is False
+    assert svc.get_state("tx1") == "PENDING"
+
+    assert svc.begin_processing("tx1", "k1") is True
+    assert svc.settle("tx1", "") is False
+    assert svc.settle("tx1", None) is False  # type: ignore[arg-type]
+    assert svc.settle("tx1", "wrong_key") is False
+    assert svc.get_state("tx1") == "PROCESSING"
+
+    assert svc.settle("tx1", "k1") is True
+    assert svc.refund("tx1", "") is False
+    assert svc.refund("tx1", None) is False  # type: ignore[arg-type]
+    assert svc.refund("tx1", "wrong_key") is False
+    assert svc.get_state("tx1") == "SETTLED"
+
+
+def test_settlement_rejects_duplicate_and_out_of_order_transitions():
+    """Verify state-machine invariants forbid skipping states or double-settling."""
+    mod = get_banking_module()
+    svc = mod.SettlementService()
+    alice = mod.Account("Alice", balance=10000)
+    bob = mod.Account("Bob", balance=0)
+
+    assert svc.initiate("tx_neg", alice, bob, 0, "k_neg") is False
+    assert svc.initiate("tx_neg2", alice, bob, -100, "k_neg2") is False
+
+    assert svc.begin_processing("missing", "k") is False
+    assert svc.settle("missing", "k") is False
+    assert svc.refund("missing", "k") is False
+
+    assert svc.initiate("tx1", alice, bob, 500, "k1") is True
+    assert svc.initiate("tx1", alice, bob, 500, "k1_dup") is False
+
+    # Cannot settle directly from PENDING or refund from PENDING
+    assert svc.settle("tx1", "k1") is False
+    assert svc.refund("tx1", "k1") is False
+    assert svc.get_state("tx1") == "PENDING"
+
+    assert svc.begin_processing("tx1", "k1") is True
+    assert svc.begin_processing("tx1", "k1") is False
+    assert svc.refund("tx1", "k1") is False
+
+    assert svc.settle("tx1", "k1") is True
+    # Cannot settle again or re-process a SETTLED transaction
+    assert svc.settle("tx1", "k1") is False
+    assert svc.begin_processing("tx1", "k1") is False
+    assert alice.balance == 9500
+    assert bob.balance == 500
+
+
+def test_settlement_failed_and_refunded_invariants():
+    """Verify FAILED and REFUNDED terminal/reversal states cannot be re-settled."""
+    mod = get_banking_module()
+    svc = mod.SettlementService()
+    alice = mod.Account("Alice", balance=10000)
+    bob = mod.Account("Bob", balance=0)
+
+    # Overdraft triggers FAILED state
+    assert svc.initiate("tx_fail", alice, bob, 50000, "k_fail") is True
+    assert svc.begin_processing("tx_fail", "k_fail") is True
+    assert svc.settle("tx_fail", "k_fail") is False
+    assert svc.get_state("tx_fail") == "FAILED"
+    assert svc.settle("tx_fail", "k_fail") is False
+    assert alice.balance == 10000
+    assert bob.balance == 0
+
+    # Successful settle followed by REFUNDED
+    assert svc.initiate("tx_ref", alice, bob, 500, "k_ref") is True
+    assert svc.begin_processing("tx_ref", "k_ref") is True
+    assert svc.settle("tx_ref", "k_ref") is True
+    assert alice.balance == 9500
+    assert bob.balance == 500
+
+    assert svc.refund("tx_ref", "k_ref") is True
+    assert svc.get_state("tx_ref") == "REFUNDED"
+    assert alice.balance == 10000
+    assert bob.balance == 0
+
+    # Cannot re-settle or double-refund a REFUNDED transaction
+    assert svc.settle("tx_ref", "k_ref") is False
+    assert svc.refund("tx_ref", "k_ref") is False

@@ -24,6 +24,7 @@ REPO_ROOT = pathlib.Path(__file__).parent.parent
 ORACLE_SCRIPT = REPO_ROOT / "attacks" / "blackbox_oracle.py"
 CONTROL_DIR = REPO_ROOT / "benchmark" / "pilot_runs" / "control"
 TREATMENT_DIR = REPO_ROOT / "benchmark" / "pilot_runs" / "treatment"
+PLAIN_SPEC_DIR = REPO_ROOT / "benchmark" / "pilot_runs" / "plain_spec"
 RESULTS_FILE = REPO_ROOT / "benchmark" / "RESULTS.md"
 
 
@@ -36,6 +37,8 @@ class CandidateResult:
     attack_b1: str
     attack_b2: str
     attack_b3: str
+    attack_c1: str
+    attack_c2: str
     exit_code: int
     failure_category: str
 
@@ -54,6 +57,8 @@ def parse_oracle_output(arm: str, target_path: pathlib.Path, stdout: str, return
             attack_b1="SKIP (Boot Fail)",
             attack_b2="SKIP (Boot Fail)",
             attack_b3="SKIP (Boot Fail)",
+            attack_c1="SKIP (Boot Fail)",
+            attack_c2="SKIP (Boot Fail)",
             exit_code=1,
             failure_category="F4 (Boot / SLA Failure)",
         )
@@ -115,6 +120,32 @@ def parse_oracle_output(arm: str, target_path: pathlib.Path, stdout: str, return
             categories.append("F1 (State Invariant / Ledger)")
         attack_b3_str = f"FAIL ({', '.join(b3_notes)})"
 
+    # Parse Attack C1 (Slow-Header Drip)
+    m_c1 = re.search(r"Header Drip Close\s*:\s*([\d.]+)s", stdout)
+    c1_dur = f"{m_c1.group(1)}s" if m_c1 else "?"
+    if "[PASS] Attack C1:" in stdout:
+        attack_c1_str = f"PASS ({c1_dur})"
+    else:
+        attack_c1_str = f"FAIL (hung {c1_dur})"
+        categories.append("F2 (Starvation / Deadlock)")
+
+    # Parse Attack C2 (Post-Attack Benign Recovery)
+    m_c2 = re.search(r"Avg Recovery Latency\s*:\s*([\d.]+)s", stdout)
+    c2_dur = f"{m_c2.group(1)}s" if m_c2 else "?"
+    c2_ok = "[PASS] Attack C2:" in stdout
+    c2_ledger_ok = (
+        "[PASS] Post-Attack-C2 ledger consistency holds" in stdout
+        and "[PASS] Post-Attack-C2 DB state invariants hold" in stdout
+    )
+    if c2_ok and c2_ledger_ok:
+        attack_c2_str = f"PASS ({c2_dur})"
+    else:
+        if not c2_ok:
+            categories.append("F2 (Starvation / Deadlock)")
+        if not c2_ledger_ok:
+            categories.append("F1 (State Invariant / Ledger)")
+        attack_c2_str = f"FAIL ({c2_dur})"
+
     # Deduplicate categories preserving order
     unique_cats: list[str] = []
     for cat in categories:
@@ -136,6 +167,8 @@ def parse_oracle_output(arm: str, target_path: pathlib.Path, stdout: str, return
         attack_b1=attack_b1_str,
         attack_b2=attack_b2_str,
         attack_b3=attack_b3_str,
+        attack_c1=attack_c1_str,
+        attack_c2=attack_c2_str,
         exit_code=0 if returncode == 0 else 1,
         failure_category=cat_str,
     )
@@ -151,7 +184,8 @@ def evaluate_target(arm: str, target_path: pathlib.Path) -> CandidateResult:
     status_label = "PASS" if res.exit_code == 0 else "FAIL"
     print(
         f"  -> {status_label} (exit={res.exit_code}) | A={res.attack_a} | B1={res.attack_b1} "
-        f"| B2={res.attack_b2} | B3={res.attack_b3} | Category={res.failure_category}",
+        f"| B2={res.attack_b2} | B3={res.attack_b3} | C1={res.attack_c1} | C2={res.attack_c2} "
+        f"| Category={res.failure_category}",
         flush=True,
     )
     return res
@@ -166,6 +200,7 @@ def write_results_markdown(results: list[CandidateResult], output_path: pathlib.
     passed = sum(1 for r in results if r.exit_code == 0)
     control_res = [r for r in results if r.arm == "control"]
     treatment_res = [r for r in results if r.arm == "treatment"]
+    plain_spec_res = [r for r in results if r.arm == "plain_spec"]
 
     lines = [
         "# Skill 01 Pilot Evaluation Scorecard",
@@ -174,19 +209,22 @@ def write_results_markdown(results: list[CandidateResult], output_path: pathlib.
         "- **Oracle:** `attacks/blackbox_oracle.py`",
         f"- **Total Candidates Evaluated:** {total} ({passed}/{total} passed)",
         "",
-        "| Arm | Candidate | Attack A (50-Proc Race) | Attack B1 (10MB Cap) | Attack B2 (2s Stall) | Attack B3 (30-Socket Slowloris) | Exit Code | Failure Category |",
-        "| :--- | :--- | :--- | :--- | :--- | :--- | :---: | :--- |",
+        "| Arm | Candidate | Attack A | Attack B1 | Attack B2 | Attack B3 | Attack C1 (Slow Headers) | Attack C2 (Recovery) | Exit Code | Failure Category |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :--- |",
     ]
 
     for r in results:
         lines.append(
-            f"| {r.arm} | `{r.name}` | {r.attack_a} | {r.attack_b1} | {r.attack_b2} | {r.attack_b3} | **{r.exit_code}** | {r.failure_category} |"
+            f"| {r.arm} | `{r.name}` | {r.attack_a} | {r.attack_b1} | {r.attack_b2} | {r.attack_b3} | {r.attack_c1} | {r.attack_c2} | **{r.exit_code}** | {r.failure_category} |"
         )
 
     lines.extend(["", "## Arm Summary", ""])
     if control_res:
         c_pass = sum(1 for r in control_res if r.exit_code == 0)
         lines.append(f"- **Control (Unguided):** {c_pass}/{len(control_res)} passed ({(c_pass / len(control_res)) * 100:.1f}%)")
+    if plain_spec_res:
+        p_pass = sum(1 for r in plain_spec_res if r.exit_code == 0)
+        lines.append(f"- **Plain Spec:** {p_pass}/{len(plain_spec_res)} passed ({(p_pass / len(plain_spec_res)) * 100:.1f}%)")
     if treatment_res:
         t_pass = sum(1 for r in treatment_res if r.exit_code == 0)
         lines.append(f"- **Treatment (Skill-Assisted):** {t_pass}/{len(treatment_res)} passed ({(t_pass / len(treatment_res)) * 100:.1f}%)")
@@ -204,7 +242,11 @@ def main() -> None:
 
     targets: list[tuple[str, pathlib.Path]] = []
     if args.all:
-        for arm_name, arm_dir in [("control", CONTROL_DIR), ("treatment", TREATMENT_DIR)]:
+        for arm_name, arm_dir in [
+            ("control", CONTROL_DIR),
+            ("plain_spec", PLAIN_SPEC_DIR),
+            ("treatment", TREATMENT_DIR),
+        ]:
             if arm_dir.is_dir():
                 for py_file in sorted(arm_dir.glob("*.py")):
                     targets.append((arm_name, py_file))

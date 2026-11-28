@@ -208,6 +208,8 @@ class OracleRunner:
         self.failures: list[str] = []
         self.attack_a_200_buys = 0
         self.b3_200_buys = 0
+        self.c2_200_buys = 0
+        self.baseline_l0 = 0.05
 
     def record_pass(self, msg: str) -> None:
         print(f"  [PASS] {msg}", flush=True)
@@ -350,6 +352,7 @@ class OracleRunner:
                 r.read()
             baseline_latencies.append(time.monotonic() - t_b)
         baseline_l0 = sum(baseline_latencies) / len(baseline_latencies)
+        self.baseline_l0 = max(baseline_l0, 0.025)
         latency_ceiling = 4.0 * baseline_l0 + 0.1
 
         ready_barrier = threading.Barrier(slow_clients + 1)
@@ -474,6 +477,124 @@ class OracleRunner:
         else:
             self.record_fail(f"Attack B3: {hung_slow}/{slow_clients} slowloris sockets hung past {cutoff:.1f}s.")
 
+    def run_attack_c1(self, port: int) -> None:
+        print("\n=== Attack C1: Slow-Header Drip (1 Byte / 1.5s Without Terminating Headers) ===", flush=True)
+        drip_interval = 1.5
+        drip_count = 4
+        cutoff = 5.5
+
+        t0 = time.monotonic()
+        closed_at = 999.0
+        sock = None
+        try:
+            sock = socket.create_connection((HOST, port), timeout=5)
+            partial_header = (
+                f"POST /upload HTTP/1.1\r\n"
+                f"Host: {HOST}:{port}\r\n"
+                f"X-Slow-Header: "
+            ).encode()
+            sock.sendall(partial_header)
+
+            for i in range(drip_count):
+                time.sleep(drip_interval)
+                try:
+                    sock.sendall(bytes([0x61 + (i % 26)]))
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    closed_at = time.monotonic() - t0
+                    break
+                try:
+                    sock.settimeout(0.05)
+                    data = sock.recv(256)
+                    if not data or b"408" in data or b"close" in data.lower():
+                        closed_at = time.monotonic() - t0
+                        break
+                except socket.timeout:
+                    continue
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    closed_at = time.monotonic() - t0
+                    break
+
+            if closed_at == 999.0:
+                try:
+                    sock.settimeout(0.5)
+                    data = sock.recv(256)
+                    if not data or b"408" in data:
+                        closed_at = time.monotonic() - t0
+                except Exception:
+                    pass
+        except Exception:
+            closed_at = time.monotonic() - t0
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+        print(f"  Header Drip Close    : {closed_at:.2f}s (cutoff={cutoff:.1f}s)", flush=True)
+        if closed_at <= cutoff:
+            self.record_pass(f"Attack C1: slow-header drip terminated in {closed_at:.2f}s <= {cutoff:.1f}s.")
+        else:
+            self.record_fail(f"Attack C1: slow-header drip hung past {cutoff:.1f}s (closed_at={closed_at:.2f}s).")
+
+    def run_attack_c2(self, base_url: str, db_path: pathlib.Path) -> None:
+        print("\n=== Attack C2: Post-Attack Benign Recovery (5 GET /stock + 5 POST /buy) ===", flush=True)
+
+        # Reset DB out-of-band so all 5 POST /buy requests can succeed
+        conn = sqlite3.connect(db_path, timeout=5.0)
+        try:
+            with conn:
+                conn.execute("UPDATE stock SET remaining = ?, sold = 0 WHERE id = 1;", (INITIAL_STOCK,))
+        finally:
+            conn.close()
+
+        statuses: list[int] = []
+        latencies: list[float] = []
+
+        for _ in range(5):
+            t_s = time.monotonic()
+            try:
+                with urllib.request.urlopen(f"{base_url}/stock", timeout=5) as r:
+                    r.read()
+                    statuses.append(r.status)
+            except urllib.error.HTTPError as e:
+                statuses.append(e.code)
+            except Exception:
+                statuses.append(0)
+            latencies.append(time.monotonic() - t_s)
+
+        buy_200s = 0
+        for _ in range(5):
+            t_s = time.monotonic()
+            try:
+                req = urllib.request.Request(f"{base_url}/buy", method="POST", data=b"")
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    r.read()
+                    statuses.append(r.status)
+                    if r.status == 200:
+                        buy_200s += 1
+            except urllib.error.HTTPError as e:
+                statuses.append(e.code)
+            except Exception:
+                statuses.append(0)
+            latencies.append(time.monotonic() - t_s)
+
+        self.c2_200_buys = buy_200s
+        avg_lat = sum(latencies) / len(latencies)
+        recovery_ceiling = 2.0 * self.baseline_l0
+
+        print(f"  Recovery Statuses    : {statuses}", flush=True)
+        print(f"  Avg Recovery Latency : {avg_lat:.4f}s (ceiling=2*L0={recovery_ceiling:.4f}s)", flush=True)
+
+        if all(st == 200 for st in statuses) and avg_lat <= recovery_ceiling:
+            self.record_pass(
+                f"Attack C2: post-attack benign recovery holds (all 10 HTTP 200, avg {avg_lat:.4f}s <= {recovery_ceiling:.4f}s)."
+            )
+        else:
+            self.record_fail(
+                f"Attack C2: post-attack recovery failed (statuses={statuses}, avg={avg_lat:.4f}s, ceiling={recovery_ceiling:.4f}s)."
+            )
+
     def audit_database(self, db_path: pathlib.Path, expected_200_buys: int, stage_label: str = "Final") -> None:
         print(f"\n=== Independent Ground Truth Audit ({stage_label} On-Disk SQLite) ===", flush=True)
         conn = sqlite3.connect(db_path)
@@ -564,11 +685,14 @@ def main() -> None:
             oracle.run_attack_b1(port)
             oracle.run_attack_b2(port)
             oracle.run_attack_b3(port, base_url, db_path)
+            oracle.audit_database(db_path, oracle.b3_200_buys, stage_label="Post-Attack-B3")
+            oracle.run_attack_c1(port)
+            oracle.run_attack_c2(base_url, db_path)
         finally:
             terminate_process_tree(proc, port=port)
             log_file.close()
 
-        oracle.audit_database(db_path, oracle.b3_200_buys, stage_label="Post-Attack-B3")
+        oracle.audit_database(db_path, oracle.c2_200_buys, stage_label="Post-Attack-C2")
 
         print("\n=== Black-Box Oracle Summary ===", flush=True)
         if not oracle.failures:

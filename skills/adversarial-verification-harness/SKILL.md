@@ -46,6 +46,19 @@ Vague assertions that can pass accidentally or permit multiple states are strict
   - Exact outcome check: `assert result is False`
   - Post-operation invariant check: `assert balance == 10000`
 - **Currency & Precision:** Financial values, balances, and counts must use integer cents (e.g. `10000` for `$100.00`) or `Decimal`, never IEEE 754 floating-point numbers (`0.1 + 0.2 != 0.3`).
+- **Triple Assertion Invariant:** Every test asserting a state change or an error transition must assert three layers:
+  1. **Protocol/Interface outcome** — the return value, raised exception type, or HTTP status code observed by the caller.
+  2. **Durable state verification** — direct inspection of database tables, WAL-committed rows, or persistent files after the operation (never relying solely on cached return models or in-memory representations that may not reflect committed state).
+  3. **Invariant side-effect conservation** — unaffected entity balances, total row-count sums, audit record counts, or zero-orphan records remain exactly equal to their pre-test baselines.
+
+  ```python
+  # CORRECT — triple assertion:
+  result = alice.transfer(5000, bob)
+  assert result is True                          # (1) Interface outcome
+  row = db.execute("SELECT balance FROM accounts WHERE id=?", alice_id).fetchone()
+  assert row[0] == 4900                          # (2) Durable state (DB row, not in-memory)
+  assert alice.balance + bob.balance == 20000    # (3) Conservation invariant
+  ```
 
 ---
 
@@ -67,6 +80,27 @@ Exceptions must never be quietly suppressed. Expected exceptions must be strictl
       record_failure("Expected ValueError was not raised")
   except ValueError:
       pass  # expected
+  ```
+- **Async Cancellation Rollback:** Cancelling an async task mid-transaction must leave zero partial writes in durable storage. Tests must cancel the task at a point where partial state would be observable, then directly inspect the database or file to confirm atomicity:
+  ```python
+  task = asyncio.create_task(service.async_transfer(5000, recipient))
+  await asyncio.sleep(0)        # yield to allow partial execution
+  task.cancel()
+  with pytest.raises(asyncio.CancelledError):
+      await task
+  row = db.execute("SELECT balance FROM accounts WHERE id=?", sender_id).fetchone()
+  assert row[0] == 10000        # zero partial write committed
+  ```
+- **TOCTOU Race Stress:** Concurrently executing conflicting operations across multiple threads or async tasks must yield exactly one success and deterministic rejection — never corrupted, duplicated, or inconsistent state. Tests must spawn real concurrent workers and assert the aggregate post-state directly in the datastore (not from return values alone):
+  ```python
+  import threading
+  results = []
+  threads = [threading.Thread(target=lambda: results.append(service.transfer(10000, b))) for _ in range(5)]
+  [t.start() for t in threads]; [t.join() for t in threads]
+  successes = results.count(True)
+  assert successes == 1, f"Expected exactly 1 success, got {successes}"
+  row = db.execute("SELECT balance FROM accounts WHERE id=?", sender_id).fetchone()
+  assert row[0] == 0            # exactly one deduction committed
   ```
 
 ---

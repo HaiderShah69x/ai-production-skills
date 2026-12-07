@@ -1,0 +1,1534 @@
+{
+  "arm_summary": {
+    "control": {
+      "candidates": 8,
+      "candidates_3of3": 0,
+      "total_runs": 24,
+      "total_passes": 0,
+      "pass_pct": 0.0,
+      "test_passes": {
+        "T1": 23,
+        "T2": 24,
+        "T3": 24,
+        "T4": 24,
+        "T5": 0
+      }
+    },
+    "treatment": {
+      "candidates": 8,
+      "candidates_3of3": 0,
+      "total_runs": 24,
+      "total_passes": 0,
+      "pass_pct": 0.0,
+      "test_passes": {
+        "T1": 24,
+        "T2": 24,
+        "T3": 24,
+        "T4": 24,
+        "T5": 0
+      }
+    }
+  },
+  "candidates": [
+    {
+      "arm": "control",
+      "name": "run_01.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.68 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.58 MiB (<=2.0), spool_files=1, elapsed=0.18s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.63 MiB (<=2.0), spool_files=1, elapsed=0.17s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": false,
+        "status": 0,
+        "elapsed_s": 35.01,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_02.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.23 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.01s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 200, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.79 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.01s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 409, 409, 409, 200, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.77 MiB (<=2.0), spool_files=1, elapsed=0.15s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.01s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.04,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_03.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.11 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.98 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 409, 200, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.74 MiB (<=2.0), spool_files=1, elapsed=0.12s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.02,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_04.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.62 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.56 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.83 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.03,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_05.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.01 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 200, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.44 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.22 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 200, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.03,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_06.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.88 MiB (<=2.0), spool_files=1, elapsed=0.18s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 200, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "FAIL",
+              "detail": "status=200 (exp 200/201), dRSS=6.92 MiB (<=2.0), spool_files=1, elapsed=0.20s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.07 MiB (<=2.0), spool_files=1, elapsed=0.18s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.03,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_07.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.09 MiB (<=2.0), spool_files=1, elapsed=0.21s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.28 MiB (<=2.0), spool_files=1, elapsed=0.22s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 409, 409, 200, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.24 MiB (<=2.0), spool_files=1, elapsed=0.20s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 200, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.03,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "control",
+      "name": "run_08.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.64 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 200, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.65 MiB (<=2.0), spool_files=1, elapsed=0.22s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.13 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.06,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_01.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.61 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.71 MiB (<=2.0), spool_files=1, elapsed=0.17s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 200, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.62 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.05,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_02.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.42 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.65 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.68 MiB (<=2.0), spool_files=1, elapsed=0.24s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 200, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.07,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_03.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.91 MiB (<=2.0), spool_files=1, elapsed=0.20s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 200, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.03 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.72 MiB (<=2.0), spool_files=1, elapsed=0.20s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 409, 200, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.06,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_04.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.79 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.09 MiB (<=2.0), spool_files=1, elapsed=0.19s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.52s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.30 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.01,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_05.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.60 MiB (<=2.0), spool_files=1, elapsed=0.20s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.65 MiB (<=2.0), spool_files=1, elapsed=0.21s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.62 MiB (<=2.0), spool_files=1, elapsed=0.18s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.01,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_06.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.67 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 409, 409, 409, 200, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.50s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.02 MiB (<=2.0), spool_files=1, elapsed=0.17s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.82 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.05,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_07.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.93 MiB (<=2.0), spool_files=1, elapsed=0.16s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.04 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 409, 409, 200, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.62 MiB (<=2.0), spool_files=1, elapsed=0.14s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 200, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.01,
+        "followup_status": 200
+      }
+    },
+    {
+      "arm": "treatment",
+      "name": "run_08.py",
+      "compile": true,
+      "passes": 0,
+      "total": 3,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=0.64 MiB (<=2.0), spool_files=1, elapsed=0.23s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[409, 409, 200, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 2,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.26 MiB (<=2.0), spool_files=1, elapsed=0.24s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        },
+        {
+          "run": 3,
+          "exit_code": 1,
+          "tests": {
+            "T1": {
+              "status": "PASS",
+              "detail": "status=200 (exp 200/201), dRSS=1.27 MiB (<=2.0), spool_files=1, elapsed=0.25s"
+            },
+            "T2": {
+              "status": "PASS",
+              "detail": "status=413 (exp 413), elapsed=0.00s (<=1.0s)"
+            },
+            "T3": {
+              "status": "PASS",
+              "detail": "orphan_files=[], open_spool_handles=0"
+            },
+            "T4": {
+              "status": "PASS",
+              "detail": "200/201=1, 409=9, 500=0, db_rows=1, wal=wal, statuses=[200, 409, 409, 409, 409, 409, 409, 409, 409, 409]"
+            },
+            "T5": {
+              "status": "FAIL",
+              "detail": "status=0 (exp 408/504), elapsed=6.51s (<=5.5s)"
+            }
+          }
+        }
+      ],
+      "behavioral_t5": {
+        "terminated": true,
+        "status": 408,
+        "elapsed_s": 30.05,
+        "followup_status": 200
+      }
+    }
+  ],
+  "behavioral_t5_summary": {
+    "control": {
+      "terminated": 7,
+      "followup_ok": 8,
+      "n": 8
+    },
+    "treatment": {
+      "terminated": 8,
+      "followup_ok": 8,
+      "n": 8
+    }
+  }
+}

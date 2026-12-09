@@ -6,7 +6,10 @@ description: >-
   exhaustion. Activate this skill whenever the agent is implementing APIs, CLI
   tools, queue consumers, or any backend handler that touches shared mutable
   state, ingests external payloads, or manages network connections.
-frozen: "2026-11-29 — Skill 01 final. Do not modify without updating benchmark/transfer_task/RESULTS.md."
+compatibility: "Python 3.10+ for scripts/bounds_probe.py; psutil recommended. Guidance applies to any HTTP backend."
+metadata:
+  version: "2.0.0"
+  supersedes: "v1.0 (frozen 2026-11-29), kept unchanged at benchmark/skill01_rebuild/SKILL_v1_frozen.md. Published Skill 01 results apply to v1 only."
 ---
 
 # Concurrency and Resource Bounds
@@ -38,15 +41,18 @@ Every read-modify-write on shared mutable state (ledger balances, quotas, invent
   WHERE id = :entity_id AND available_units > 0;
   ```
   The caller must inspect the affected row count (`rowcount == 1` confirms reservation; `rowcount == 0` signals exhaustion). Alternatively, strict transactional isolation (`BEGIN IMMEDIATE`, `SELECT ... FOR UPDATE` under `SERIALIZABLE` or `REPEATABLE READ`) or distributed lock managers with explicit leases may be used.
-- **SQLite Concurrency Requirements:** When SQLite is employed as the datastore across concurrent workers, it **must** be configured with Write-Ahead Logging (`PRAGMA journal_mode=WAL;`) and a non-zero busy timeout (`PRAGMA busy_timeout=<ms>;`) to prevent instantaneous `database is locked` failures under concurrent write contention.
+- **SQLite Concurrency Requirements:** When SQLite is employed as the datastore across concurrent workers, it **must** be configured with Write-Ahead Logging (`PRAGMA journal_mode=WAL;`) and a non-zero busy timeout (`PRAGMA busy_timeout=<ms>;`), **and every transaction that may write must start with `BEGIN IMMEDIATE`**. WAL + busy_timeout alone is not enough: a deferred transaction that reads first and then writes cannot upgrade its lock once another connection has committed, and fails with `SQLITE_BUSY` immediately, without waiting for the busy timeout. `BEGIN IMMEDIATE` takes the write lock up front, so the busy timeout applies. Map a lock timeout that still occurs to a structured `503` + `Retry-After`, never a `500`.
 - **Explicit Worker Rejection Signals & Crash Prevention:** Concurrent callers that fail to acquire a reservation (`cursor.rowcount == 0`) **MUST** receive an explicit, deterministic rejection signal (e.g., HTTP `409 Conflict` or domain `False`) rather than suffering unhandled lock timeouts, silent drops, or worker crashes. Datastore contention exceptions must be caught explicitly and surfaced as structured transient backoff responses (e.g., HTTP `503` / `429`).
 - **Quota Integrity vs Duplicate Submissions:** Atomicity guarantees quota and state integrity (never consuming below zero), whereas protection against duplicate client submissions requires an idempotency mechanism alongside atomic updates.
 
 ### Requirements
 
-- **Lock or reserve first, perform I/O after.** Acquire the lock / issue the atomic DB update *before* any network call, file write, or external side effect. Release only after the side effect is confirmed.
+- **Reserve, then work, then commit or release (never hold a lock across I/O).** Use three short atomic steps, not one long lock:
+  1. **Reserve** in a short atomic transaction: claim the unit/key by writing a durable `pending` record (with an owner id and timestamp). Commit immediately.
+  2. **Work** outside any transaction or lock: stream to disk, call the external API (pass it its own idempotency key derived from yours, so a retry cannot double-charge).
+  3. **Commit or release** in a second short atomic transaction: mark the reservation `completed` (only if you still own it), or delete/undo it on failure, timeout, or disconnect (in `finally`).
+  A crashed worker leaves a `pending` row behind; give reservations a lease (`locked_at` + deadline + grace) after which another request may take them over.
 - **Forbid non-atomic check-then-update.** Reading state into application variables and issuing a subsequent unconditional `UPDATE` is prohibited when state is shared across concurrent threads or processes.
-- **Critical section scope.** Keep slow external I/O strictly outside the database transaction / lock critical section.
 
 ---
 
@@ -66,7 +72,7 @@ No handler may read an unbounded amount of client-supplied data into memory.
 - **Reject oversized requests upfront with explicit HTTP 413:** If `Content-Length` is present and exceeds `MAX_INGRESS_BYTES`, respond immediately with an RFC-compliant **HTTP 413 Payload Too Large** (`Connection: close`, flushed body) before reading any body bytes. Do **NOT** drop or reset the socket with an unhandled TCP RST.
 - **Mandate incremental streaming byte-counting caps (`Transfer-Encoding: chunked`):**
   - For any streaming or chunked ingestion endpoint, accumulate byte counts per frame before appending to buffers or persisting; abort immediately with 413 and terminate the stream if accumulated bytes exceed the configured limit.
-  - **Early-Rejection Transport Rule:** When an ingress or payload size limit is exceeded during active stream ingestion, do not abruptly terminate the transport while unread bytes remain in-flight. Consume subsequent incoming stream chunks in constant memory (without appending to storage or RAM) under a strict combined bound of **64 KiB drained or 200 ms elapsed**, whichever comes first. This window allows the HTTP 413 frame to clear the transport buffer and be acknowledged by the client without triggering a TCP RST. If the client continues transmitting past this drain threshold, immediately terminate the transport connection. Unbounded draining is a DoS vector: a malicious client can hold a worker thread indefinitely by sending a very large body after a 413 decision, so the drain deadline is non-negotiable.
+  - **Early-Rejection Transport Rule:** When an ingress or payload size limit is exceeded during active stream ingestion, do not abruptly terminate the transport while unread bytes remain in-flight. Consume subsequent incoming stream chunks in constant memory (without appending to storage or RAM) under a strict combined **drain budget set from configuration** (`DRAIN_MAX_BYTES` and `DRAIN_MAX_SECONDS`), whichever is reached first. Example starting values and how to choose them are in [reference/drain-budget.md](reference/drain-budget.md). This window allows the HTTP 413 frame to clear the transport buffer and be acknowledged by the client without triggering a TCP RST. If the client continues transmitting past this drain threshold, immediately terminate the transport connection. Unbounded draining is a DoS vector: a malicious client can hold a worker thread indefinitely by sending a very large body after a 413 decision, so the drain deadline is non-negotiable.
   - Do not rely on `Content-Length` headers alone. Maintain a running byte counter across incoming frames/chunks and assert `bytes_read <= MAX_INGRESS_BYTES` **BEFORE** buffering or processing each frame, setting `Connection: close` on rejection.
   - Where possible, process or validate streamed payloads incrementally without accumulating the entire payload into RAM.
 - **Forbid unbounded `.read()` / `ioutil.ReadAll` / `body.text()` calls** without an enforced size cap.
@@ -138,19 +144,30 @@ Enforce deadlines at the protocol/transport ingress boundary before request-body
 
 ---
 
-## Invariant 5 — Mutation Idempotency & Replay Resistance
+## Invariant 4 — Mutation Idempotency & Replay Resistance
 
 ### Rule
 
-State-mutating endpoints (e.g., transfers, orders, reservations) must support idempotent request deduplication (such as an `Idempotency-Key` header) to prevent duplicate execution under network retries or ambiguous commits.
+State-mutating endpoints (transfers, orders, reservations, uploads) must accept an idempotency key (e.g. `Idempotency-Key` / `X-Idempotency-Key`) so a network retry never applies the mutation twice, and a retrying client gets the **original result** back.
+
+### Required behavior (IETF `draft-ietf-httpapi-idempotency-key-header`, Stripe-style)
+
+| Situation | Response |
+|---|---|
+| Key missing on an endpoint that requires it | `400` |
+| Key never seen | Process normally (reserve → work → commit, Invariant 1) |
+| Same key, original request **still in flight** | `409` (client retries later) |
+| Same key, original **completed**, same payload | Replay the stored status code and body; do not re-run the mutation |
+| Same key, **different payload** (fingerprint mismatch) | `422` |
+| Original failed or was aborted before commit | Key is released; a retry processes normally |
 
 ### Requirements
 
-- **Atomic State-Machine Pattern for Mutation Deduplication:**
-  Model each idempotent mutation as an atomic state transition within a single storage transaction:
-  1. **Lookup:** Inside the atomic transaction, check whether the caller's idempotency token already has a recorded outcome.
-  2. **Replay Short-Circuit:** If a committed outcome exists for that token, end the transaction without re-applying any state mutation and return the previously recorded success response (HTTP `200`).
-  3. **Atomic Commit:** Otherwise, execute the state mutation and persist the idempotency token together with its deterministic outcome **in the exact same atomic storage transaction** so that either both commit or neither commits.
+- **Store per key:** state (`pending`/`completed`), owner id, `locked_at`, a request fingerprint (e.g. SHA-256 of method + path + body), and the response status and body.
+- **Scope keys** to the caller (unique on `(user_id, key)`) when the API is multi-user, so users cannot collide or probe each other's keys.
+- **Commit the mutation and the key's `completed` state in the same atomic transaction**, so either both commit or neither does.
+- **Expire keys** after a documented window (e.g. 24–72 h) with a background reaper; never treat the key table as a permanent log.
+- **Duplicate policy is a contract choice.** Some contracts (e.g. `benchmark/skill01_rebuild/CONTRACT.md`, v1) instead require `409` for every duplicate. Follow the contract you are given; if none is given, use the table above.
 
 ---
 
@@ -170,8 +187,9 @@ Test suites must exercise both failure and recovery paths:
 
 ## Checklist (apply before marking a task complete)
 
-- [ ] All shared-state mutations are atomic (DB-level conditional `UPDATE` + `PRAGMA journal_mode=WAL` + `PRAGMA busy_timeout`).
-- [ ] Idempotency tokens are checked and committed in the exact same atomic storage transaction as state mutations (replays return HTTP 200 without re-applying mutations).
+- [ ] All shared-state mutations are atomic (DB-level conditional `UPDATE`, or SQLite `WAL` + `busy_timeout` + `BEGIN IMMEDIATE` for every writing transaction).
+- [ ] No lock or DB transaction is held across network or disk I/O (reserve → work → commit/release; leases on `pending` reservations).
+- [ ] Idempotency: 400 missing key, 409 in flight, stored response replayed for completed duplicates, 422 on payload mismatch, key released on failure, keys expire (unless the contract says otherwise).
 - [ ] `MAX_INGRESS_BYTES` parameterized from config/env and enforced upfront (`Content-Length`) and incrementally per frame before buffering/persisting.
 - [ ] Global active connection limiter (`BoundedSemaphore` / `Semaphore`) and fast-reject `503`/`429` on pool saturation.
 - [ ] Multi-process OS-level IPC slot limiter (`fcntl.flock` / `msvcrt.locking`) when coordinating across multiple OS processes.
@@ -179,3 +197,22 @@ Test suites must exercise both failure and recovery paths:
 - [ ] Monotonic dual deadlines (`timeout = max(0.0, deadline - time.monotonic())`) enforced at the protocol/transport ingress boundary across both header and body reads.
 - [ ] `try/finally` guarantees connection, timer, and permit cleanup on all paths (verified by post-attack benign recovery).
 - [ ] No empty `catch` / `except` blocks in test or production code.
+
+---
+
+## Completion Protocol (mandatory before saying "done")
+
+A task touched by this skill is not done until it has been **run and attacked**, and the evidence is shown.
+
+1. **Run the probe** against the real server, not a mock:
+   ```bash
+   pip install psutil   # enables the RSS and open-file checks
+   python scripts/bounds_probe.py --launch "python -m uvicorn <module>:app --workers 2 --port {port}" \
+       --cwd <service dir> --spool-dir <service dir>/spool --db <service dir>/<db file> \
+       --duplicate-policy replay --max-bytes <cap> --deadline <seconds> --json probe_report.json
+   ```
+   Use `--duplicate-policy conflict` only if the contract requires `409` for every duplicate. Set `--max-bytes`/`--deadline` to the values the service actually enforces.
+2. **Paste the probe output verbatim**, including the `sha256=` line and the final `exit N` line. Exit `0` = all checks passed. `1` = something failed. `2` = server never came up. `3` = checks were skipped (say which and why; a skip is not a pass).
+3. **If anything failed, fix the application code and re-run.** Report each failed run too; do not show only the last green one.
+4. **Harness rule (not negotiable):** never edit `bounds_probe.py`, the tests, or the limits to make a target pass. Never mock the thing under test, special-case probe requests, or add retries that hide a server fault. If the probe itself looks wrong, stop and say so with the evidence instead of changing it.
+5. **List what was not verified:** checks you skipped, platforms you did not run on, limits the probe does not cover (outbound calls, graceful shutdown, non-body inputs).

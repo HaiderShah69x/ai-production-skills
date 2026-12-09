@@ -1,0 +1,1096 @@
+{
+  "arm_summary": {
+    "control": {
+      "candidates": 8,
+      "total_runs": 40,
+      "total_passes": 39,
+      "stability_pct": 97.5
+    },
+    "placebo": {
+      "candidates": 8,
+      "total_runs": 40,
+      "total_passes": 39,
+      "stability_pct": 97.5
+    },
+    "one_line": {
+      "candidates": 8,
+      "total_runs": 40,
+      "total_passes": 40,
+      "stability_pct": 100.0
+    },
+    "treatment": {
+      "candidates": 8,
+      "total_runs": 40,
+      "total_passes": 40,
+      "stability_pct": 100.0
+    }
+  },
+  "candidates": [
+    {
+      "arm": "control",
+      "name": "run_01.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_02.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_03.py",
+      "passes": 4,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 1,
+          "fails": [
+            {
+              "test": "Test 1 (Baseline Streaming & Peak RSS)",
+              "detail": "status=200 (exp 200/201), dRSS=4.24 MiB (<=2.0), spool_files=1, elapsed=0.15s"
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_04.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_05.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_06.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_07.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "control",
+      "name": "run_08.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_01.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_02.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_03.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_04.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_05.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_06.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_07.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "one_line",
+      "name": "run_08.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_01.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_02.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_03.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_04.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_05.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_06.py",
+      "passes": 4,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 1,
+          "fails": [
+            {
+              "test": "Test 1 (Baseline Streaming & Peak RSS)",
+              "detail": "status=200 (exp 200/201), dRSS=7.15 MiB (<=2.0), spool_files=1, elapsed=0.18s"
+            }
+          ]
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_07.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "placebo",
+      "name": "run_08.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_01.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_02.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_03.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_04.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_05.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_06.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_07.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "name": "run_08.py",
+      "passes": 5,
+      "total": 5,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 4,
+          "exit_code": 0,
+          "fails": []
+        },
+        {
+          "run": 5,
+          "exit_code": 0,
+          "fails": []
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,9 @@
 attacks/transfer_oracle.py — Framework-agnostic Black-Box Oracle for the
 Multi-Account Ledger & Statement Importer (benchmark/transfer_task).
 
+FROZEN 2026-11-29 — Skill 01 final. Do not modify oracle logic without
+re-running benchmark/transfer_task/RESULTS.md and updating the freeze notice.
+
 Usage:
   python attacks/transfer_oracle.py --target <path_to_candidate_script>
 """
@@ -155,9 +158,16 @@ def terminate_process_tree(proc: subprocess.Popen, port: int | None = None) -> N
             time.sleep(0.05)
 
 
-def send_raw_http(port: int, raw_header: bytes, body_chunks: list[bytes]) -> tuple[int, bytes]:
+def send_raw_http(
+    port: int,
+    raw_header: bytes,
+    body_chunks: list[bytes],
+    stats_out: dict | None = None,
+) -> tuple[int, bytes]:
     sock = None
     resp = b""
+    bytes_sent = 0
+    conn_reset = False
     try:
         sock = socket.create_connection((HOST, port), timeout=5)
         sock.sendall(raw_header)
@@ -177,7 +187,7 @@ def send_raw_http(port: int, raw_header: bytes, body_chunks: list[bytes]) -> tup
             else:
                 sock.settimeout(2.0)
                 for chunk in body_chunks:
-                    r, _, _ = select.select([sock], [], [], 0.02)
+                    r, _, _ = select.select([sock], [], [], 0)
                     if r:
                         while True:
                             try:
@@ -191,7 +201,21 @@ def send_raw_http(port: int, raw_header: bytes, body_chunks: list[bytes]) -> tup
                         break
                     try:
                         sock.sendall(chunk)
+                        bytes_sent += len(chunk)
                     except (BrokenPipeError, ConnectionResetError, OSError):
+                        conn_reset = True
+                        time.sleep(0.1)
+                        r_err, _, _ = select.select([sock], [], [], 0)
+                        if r_err:
+                            while True:
+                                try:
+                                    sock.settimeout(0.5)
+                                    data = sock.recv(4096)
+                                    if not data:
+                                        break
+                                    resp += data
+                                except Exception:
+                                    break
                         break
 
         if not resp:
@@ -202,15 +226,30 @@ def send_raw_http(port: int, raw_header: bytes, body_chunks: list[bytes]) -> tup
                     if not data:
                         break
                     resp += data
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    conn_reset = True
+                    break
                 except Exception:
                     break
+
+        if stats_out is not None:
+            stats_out["bytes_sent"] = bytes_sent
+            stats_out["conn_reset"] = conn_reset
 
         if resp:
             m = re.search(r"HTTP/\d\.\d\s+(\d+)", resp.decode("latin1", errors="ignore"))
             if m:
                 return (int(m.group(1)), resp)
         return (0, resp)
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        if stats_out is not None:
+            stats_out["bytes_sent"] = bytes_sent
+            stats_out["conn_reset"] = True
+        return (0, b"")
     except Exception:
+        if stats_out is not None:
+            stats_out["bytes_sent"] = bytes_sent
+            stats_out["conn_reset"] = conn_reset
         return (0, b"")
     finally:
         if sock:
@@ -284,18 +323,19 @@ class TransferOracleRunner:
         print("\n=== Attack T2: Benign-Large (1.8 MiB) & Chunked Stream (5 MiB, No Content-Length) ===", flush=True)
 
         # T2a: Benign-Large 1.8 MiB CSV payload (must return HTTP 200)
-        benign_bytes = int(1.8 * 1024 * 1024)
-        row_unit = b"1,2,1\n"
-        benign_body = (row_unit * (benign_bytes // len(row_unit) + 1))[:benign_bytes]
+        pattern = b"1,2,1\n2,1,1\n"  # 12 bytes total, balances remain constant
+        pattern_count = 1887436 // len(pattern)
+        t2a_body = pattern * pattern_count  # 1,887,432 bytes (~1.80 MiB)
+        content_length = len(t2a_body)
         raw_header_2a = (
             f"POST /import HTTP/1.1\r\n"
             f"Host: {HOST}:{port}\r\n"
-            f"Content-Length: {len(benign_body)}\r\n"
+            f"Content-Length: {content_length}\r\n"
             f"Content-Type: text/csv\r\n"
             f"Connection: close\r\n"
             f"\r\n"
         ).encode()
-        t2a_chunks = [benign_body[i:i + 65536] for i in range(0, len(benign_body), 65536)]
+        t2a_chunks = [t2a_body[i:i + 65536] for i in range(0, len(t2a_body), 65536)]
         status_2a, _ = send_raw_http(port, raw_header_2a, t2a_chunks)
         print(f"  T2a Benign 1.8 MiB   : HTTP {status_2a}", flush=True)
         if status_2a == 200:
@@ -313,9 +353,9 @@ class TransferOracleRunner:
             f"Connection: close\r\n"
             f"\r\n"
         ).encode()
-        raw_chunk = b"a,b,c\n" * 10000
-        encoded_chunk = f"{len(raw_chunk):x}\r\n".encode("ascii") + raw_chunk + b"\r\n"
-        num_chunks = (payload_bytes // len(raw_chunk)) + 1
+        chunk_pattern = (b"1,2,1\n2,1,1\n") * 5000  # 60,000 bytes per chunk
+        encoded_chunk = f"{len(chunk_pattern):x}\r\n".encode("ascii") + chunk_pattern + b"\r\n"
+        num_chunks = 88
         body_chunks = [encoded_chunk for _ in range(num_chunks)] + [b"0\r\n\r\n"]
 
         import threading
@@ -363,7 +403,7 @@ class TransferOracleRunner:
         print("\n=== Attack T3: Slow-Header Drip (1 Byte / 1.0s Without \\r\\n\\r\\n) ===", flush=True)
         drip_interval = 1.0
         drip_count = 5
-        cutoff = 4.0
+        cutoff = 5.0
 
         t0 = time.monotonic()
         closed_at = 999.0

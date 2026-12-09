@@ -217,30 +217,42 @@ def test_settlement_lifecycle_pending_processing_settled():
 
 def test_settlement_rejects_invalid_and_missing_idempotency_keys():
     """Enforce strict idempotency key validation across every state transition."""
+    import pytest
     mod = get_banking_module()
     svc = mod.SettlementService()
     alice = mod.Account("Alice", balance=10000)
     bob = mod.Account("Bob", balance=0)
 
-    assert svc.initiate("tx_bad", alice, bob, 500, "") is False
-    assert svc.initiate("tx_bad2", alice, bob, 500, None) is False  # type: ignore[arg-type]
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.initiate("tx_bad", alice, bob, 500, "")
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.initiate("tx_bad2", alice, bob, 500, None)  # type: ignore[arg-type]
     assert svc.initiate("tx1", alice, bob, 500, "k1") is True
 
-    assert svc.begin_processing("tx1", "") is False
-    assert svc.begin_processing("tx1", None) is False  # type: ignore[arg-type]
-    assert svc.begin_processing("tx1", "wrong_key") is False
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.begin_processing("tx1", "")
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.begin_processing("tx1", None)  # type: ignore[arg-type]
+    with pytest.raises(mod.IdempotencyMismatchError):
+        svc.begin_processing("tx1", "wrong_key")
     assert svc.get_state("tx1") == "PENDING"
 
     assert svc.begin_processing("tx1", "k1") is True
-    assert svc.settle("tx1", "") is False
-    assert svc.settle("tx1", None) is False  # type: ignore[arg-type]
-    assert svc.settle("tx1", "wrong_key") is False
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.settle("tx1", "")
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.settle("tx1", None)  # type: ignore[arg-type]
+    with pytest.raises(mod.IdempotencyMismatchError):
+        svc.settle("tx1", "wrong_key")
     assert svc.get_state("tx1") == "PROCESSING"
 
     assert svc.settle("tx1", "k1") is True
-    assert svc.refund("tx1", "") is False
-    assert svc.refund("tx1", None) is False  # type: ignore[arg-type]
-    assert svc.refund("tx1", "wrong_key") is False
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.refund("tx1", "")
+    with pytest.raises(mod.InvalidIdempotencyKeyError):
+        svc.refund("tx1", None)  # type: ignore[arg-type]
+    with pytest.raises(mod.IdempotencyMismatchError):
+        svc.refund("tx1", "wrong_key")
     assert svc.get_state("tx1") == "SETTLED"
 
 
@@ -253,6 +265,8 @@ def test_settlement_rejects_duplicate_and_out_of_order_transitions():
 
     assert svc.initiate("tx_neg", alice, bob, 0, "k_neg") is False
     assert svc.initiate("tx_neg2", alice, bob, -100, "k_neg2") is False
+    assert svc.initiate("tx_one_cent", alice, bob, 1, "k_one_cent") is True
+    assert svc.get_state("tx_one_cent") == "PENDING"
 
     assert svc.begin_processing("missing", "k") is False
     assert svc.settle("missing", "k") is False
@@ -271,6 +285,11 @@ def test_settlement_rejects_duplicate_and_out_of_order_transitions():
     assert svc.refund("tx1", "k1") is False
 
     assert svc.settle("tx1", "k1") is True
+    assert "k1" in svc.processed_keys
+    # Cannot settle a new tx_id with an already-processed idempotency key
+    assert svc.initiate("tx_replay", alice, bob, 100, "k1") is True
+    assert svc.begin_processing("tx_replay", "k1") is True
+    assert svc.settle("tx_replay", "k1") is False
     # Cannot settle again or re-process a SETTLED transaction
     assert svc.settle("tx1", "k1") is False
     assert svc.begin_processing("tx1", "k1") is False

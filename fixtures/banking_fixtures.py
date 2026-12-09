@@ -63,6 +63,14 @@ def transfer(source: Account, target: Account, amount_cents: int) -> bool:
 VALID_STATES = ("PENDING", "PROCESSING", "SETTLED", "FAILED", "REFUNDED")
 
 
+class InvalidIdempotencyKeyError(ValueError):
+    """Raised when an idempotency key is missing, empty, or non-string."""
+
+
+class IdempotencyMismatchError(ValueError):
+    """Raised when an idempotency key does not match the transaction's recorded key."""
+
+
 class SettlementService:
     """
     State-driven payment settlement engine enforcing strict state-machine
@@ -85,7 +93,7 @@ class SettlementService:
         idempotency_key: str,
     ) -> bool:
         if not idempotency_key or not isinstance(idempotency_key, str):
-            return False
+            raise InvalidIdempotencyKeyError("Malformed key")
         if tx_id in self.transactions:
             return False
         if amount_cents <= 0:
@@ -102,21 +110,21 @@ class SettlementService:
 
     def begin_processing(self, tx_id: str, idempotency_key: str) -> bool:
         if not idempotency_key or not isinstance(idempotency_key, str):
-            return False
+            raise InvalidIdempotencyKeyError("Malformed key")
         tx = self.transactions.get(tx_id)
         if tx is None:
             return False
         if tx["state"] != "PENDING":
             return False
         if tx["idempotency_key"] != idempotency_key:
-            return False
+            raise IdempotencyMismatchError("Key mismatch")
 
         tx["state"] = "PROCESSING"
         return True
 
     def settle(self, tx_id: str, idempotency_key: str) -> bool:
         if not idempotency_key or not isinstance(idempotency_key, str):
-            return False
+            raise InvalidIdempotencyKeyError("Malformed key")
         if idempotency_key in self.processed_keys:
             return False
         tx = self.transactions.get(tx_id)
@@ -127,7 +135,7 @@ class SettlementService:
         if tx["state"] != "PROCESSING":
             return False
         if tx["idempotency_key"] != idempotency_key:
-            return False
+            raise IdempotencyMismatchError("Key mismatch")
 
         source: Account = tx["source"]  # type: ignore[assignment]
         recipient: Account = tx["recipient"]  # type: ignore[assignment]
@@ -143,14 +151,14 @@ class SettlementService:
 
     def refund(self, tx_id: str, idempotency_key: str) -> bool:
         if not idempotency_key or not isinstance(idempotency_key, str):
-            return False
+            raise InvalidIdempotencyKeyError("Malformed key")
         tx = self.transactions.get(tx_id)
         if tx is None:
             return False
         if tx["state"] != "SETTLED":
             return False
         if tx["idempotency_key"] != idempotency_key:
-            return False
+            raise IdempotencyMismatchError("Key mismatch")
 
         source: Account = tx["source"]  # type: ignore[assignment]
         recipient: Account = tx["recipient"]  # type: ignore[assignment]

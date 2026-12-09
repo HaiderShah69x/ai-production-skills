@@ -152,7 +152,8 @@ class ASTMutator(ast.NodeTransformer):
 
     def visit_Return(self, node: ast.Return) -> ast.AST:
         self.generic_visit(node)
-        if node.value is not None:
+        is_explicit_none = isinstance(node.value, ast.Constant) and node.value.value is None
+        if node.value is not None and not is_explicit_none:
             site_id = f"replace_return_none_{self.current_idx}"
             desc = "Replace_return_value_with_None"
             self.available_targets.append((site_id, desc))

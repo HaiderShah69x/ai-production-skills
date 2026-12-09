@@ -13,6 +13,7 @@ Stages:
            - Runs pytest against clean banking service (Must PASS 100%, exit 0)
 """
 
+import argparse
 import os
 import subprocess
 import sys
@@ -21,7 +22,7 @@ import pathlib
 from typing import Tuple
 
 REPO_ROOT = pathlib.Path(__file__).parent.parent
-TEST_FILE = REPO_ROOT / "tests" / "test_harness_adversarial.py"
+DEFAULT_TEST_FILE = REPO_ROOT / "tests" / "test_harness_adversarial.py"
 SOURCE_FILE = REPO_ROOT / "fixtures" / "banking_fixtures.py"
 
 if str(REPO_ROOT) not in sys.path:
@@ -34,13 +35,13 @@ MIN_REQUIRED_MUTANTS = 45
 REQUIRED_MUTATION_SCORE = 90.0  # percentage
 
 
-def run_collection_check() -> int:
+def run_collection_check(test_file: pathlib.Path) -> int:
     """Run pytest --collect-only to verify collection guard."""
     print("============================================================", flush=True)
     print("Stage 1: Collection & Tamper Guard Check", flush=True)
     print("============================================================", flush=True)
 
-    cmd = [sys.executable, "-m", "pytest", str(TEST_FILE), "--collect-only", "-q"]
+    cmd = [sys.executable, "-m", "pytest", str(test_file), "--collect-only", "-q"]
     proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
 
     collected_count = 0
@@ -63,7 +64,7 @@ def run_collection_check() -> int:
     return 0
 
 
-def run_ast_mutation_engine() -> Tuple[int, float]:
+def run_ast_mutation_engine(test_file: pathlib.Path) -> Tuple[int, float]:
     """Dynamically generate AST mutants and execute tests against each."""
     print("============================================================", flush=True)
     print("Stage 2: Dynamic AST Mutation Engine", flush=True)
@@ -104,7 +105,7 @@ def run_ast_mutation_engine() -> Tuple[int, float]:
             env = os.environ.copy()
             env["MUTANT_MODULE_PATH"] = str(temp_path)
 
-            cmd = [sys.executable, "-m", "pytest", str(TEST_FILE), "-q"]
+            cmd = [sys.executable, "-m", "pytest", str(test_file), "-q"]
             proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True)
 
             # Mutant is killed if pytest fails (exit code != 0)
@@ -135,7 +136,7 @@ def run_ast_mutation_engine() -> Tuple[int, float]:
         return (1, mutation_score)
 
 
-def run_clean_verification() -> int:
+def run_clean_verification(test_file: pathlib.Path) -> int:
     """Run pytest against clean un-mutated implementation."""
     print("============================================================", flush=True)
     print("Stage 3: Clean Implementation Verification", flush=True)
@@ -144,7 +145,7 @@ def run_clean_verification() -> int:
     env = os.environ.copy()
     env.pop("MUTANT_MODULE_PATH", None)
 
-    cmd = [sys.executable, "-m", "pytest", str(TEST_FILE), "-q"]
+    cmd = [sys.executable, "-m", "pytest", str(test_file), "-q"]
     proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True)
 
     if proc.returncode == 0:
@@ -152,17 +153,29 @@ def run_clean_verification() -> int:
         print(f"  [PASS] Clean banking implementation passed 100%: {summary}\n", flush=True)
         return 0
     else:
-        print(f"  [FAIL] Clean implementation failed verification tests!\n", flush=True)
+        print("  [FAIL] Broken Test Suite on Clean SUT (0/108 mutants evaluated)!\n", flush=True)
         return 1
 
 
 def main():
-    col_status = run_collection_check()
+    parser = argparse.ArgumentParser(description="Automated AST Mutation Verification Runner.")
+    parser.add_argument("target_pos", nargs="?", type=pathlib.Path, default=None, help="Optional positional path to candidate pytest file.")
+    parser.add_argument("--target", type=pathlib.Path, default=None, help="Path to candidate pytest file.")
+    args = parser.parse_args()
+    test_file = (args.target or args.target_pos or DEFAULT_TEST_FILE).resolve()
+
+    col_status = run_collection_check(test_file)
     if col_status != 0:
         sys.exit(col_status)
 
-    matrix_status, score = run_ast_mutation_engine()
-    clean_status = run_clean_verification()
+    clean_status = run_clean_verification(test_file)
+    if clean_status != 0:
+        print("============================================================", flush=True)
+        print("BENCHMARK FAILED: FAIL (Broken Test Suite on Clean SUT) | 0/108 mutants evaluated.", flush=True)
+        print("Exit code: 1", flush=True)
+        sys.exit(1)
+
+    matrix_status, score = run_ast_mutation_engine(test_file)
 
     print("============================================================", flush=True)
     if matrix_status == 0 and clean_status == 0:

@@ -57,8 +57,11 @@ MAX_INGRESS_BYTES  = int(os.getenv("MAX_INGRESS_BYTES", DEFAULT_MAX_INGRESS_BYTE
 STREAM_CHUNK_BYTES = int(os.getenv("STREAM_CHUNK_BYTES", DEFAULT_STREAM_CHUNK_BYTES))
 
 def read_bounded_stream(stream, declared_length=None):
-    if declared_length is not None and int(declared_length) > MAX_INGRESS_BYTES:
-        raise HttpError(413, "Payload Too Large", headers={"Connection": "close"})
+    if declared_length is not None:
+        if not str(declared_length).isdigit():  # "abc", "-5", "1,2" -> 400, not a 500
+            raise HttpError(400, "Bad Content-Length", headers={"Connection": "close"})
+        if int(declared_length) > MAX_INGRESS_BYTES:
+            raise HttpError(413, "Payload Too Large", headers={"Connection": "close"})
 
     spool = tempfile.NamedTemporaryFile(dir=SPOOL_DIR, delete=False)
     completed = False
@@ -114,7 +117,7 @@ State-mutating endpoints must accept an idempotency key so a network retry never
 Every outbound remote call (HTTP, DB, queue, DNS) must have explicit connect and read timeouts bounded by the caller's remaining deadline, and retries must be bounded by a single-layer retry budget.
 
 ### Requirements
-- Set explicit connect and read timeouts on every remote call (`requests` has no default timeout and can hang forever); clamp timeouts to Invariant 3's remaining monotonic deadline.
+- Set explicit connect and read timeouts on every remote call (`requests` has no default timeout and can hang forever); clamp timeouts to Invariant 3's remaining monotonic deadline. A per-read timeout is **not** a deadline: a server trickling bytes can outlast it, so check the deadline while reading the body.
 - Retry at **one layer** only (stacked retries multiply: 3 layers × 3 tries = 27 calls), using capped exponential backoff with **jitter** and a **retry budget** (Google SRE: 3 attempts, <10% retry ratio; AWS: token bucket).
 - Retry only idempotent operations, or send an idempotency key tied to Invariant 4's key. See [reference/outbound-calls.md](reference/outbound-calls.md).
 

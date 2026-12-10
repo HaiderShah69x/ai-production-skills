@@ -73,7 +73,7 @@ NOTES: <facts you left out, anything you were unsure of, or "none">
 
 ---
 
-## [ ] T3: Add Invariant 5, outbound calls
+## [x] T3: Add Invariant 5, outbound calls
 
 **Goal:** Cover the most common real hang: calls to other services with no timeout and stacked retries.
 

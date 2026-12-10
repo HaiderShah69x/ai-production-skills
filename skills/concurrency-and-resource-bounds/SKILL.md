@@ -215,6 +215,23 @@ See [reference/outbound-calls.md](reference/outbound-calls.md) for a Python exam
 
 ---
 
+## Invariant 6 — Cancellation and Graceful Shutdown
+
+### Rule
+
+Never swallow `asyncio.CancelledError`, always release resources on cancellation and disconnect, and drain in-flight work within a bounded deadline on shutdown.
+
+### Requirements
+
+- **Propagate cancellation:** Never swallow `asyncio.CancelledError`; if you catch it to clean up, re-raise it.
+- **Clean up in `finally`:** Close and delete spool files and release reservations from Invariant 1 in `finally`. Use `asyncio.shield` only for a short cleanup step that must finish.
+- **Structured concurrency:** Use `asyncio.timeout()` and `TaskGroup` for structured deadlines and child tasks.
+- **Graceful SIGTERM shutdown:** Stop accepting new work, drain in-flight requests within a **deadline** (uvicorn `--timeout-graceful-shutdown`), then close DB handles and pools. Use `--limit-max-requests` to recycle workers and contain slow leaks.
+
+See [reference/cancellation-shutdown.md](reference/cancellation-shutdown.md) for correct and wrong patterns.
+
+---
+
 ## Verification Requirements
 
 Test suites must exercise both failure and recovery paths:

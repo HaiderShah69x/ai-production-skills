@@ -6,39 +6,41 @@ Configure built-in limits at the outermost layer first (proxy, then app server, 
 
 | Setting | Notes |
 |---|---|
-| `client_header_timeout` | Timeout for reading client request headers |
-| `client_body_timeout` | Timeout for reading client request body (default 60 s) |
-| `client_max_body_size` | Maximum allowed size of the client request body |
-| `limit_conn` | Per-IP concurrent connection limit |
-| `limit_req` | Request rate limit |
+| `client_header_timeout` | Time allowed to receive the **whole** request header; `408` on expiry (default 60 s) |
+| `client_body_timeout` | Time allowed **between two successive reads** of the body, not the whole body; `408` on expiry (default 60 s). A slow trickle can stay under it |
+| `client_max_body_size` | Maximum request body size; `413` when exceeded (default `1m`; `0` disables the check) |
+| `limit_conn` | Concurrent connection limit per key of a `limit_conn_zone` (per client IP when keyed by `$binary_remote_addr`) |
+| `limit_req` | Request rate limit per key of a `limit_req_zone` |
 
 ## App Server: uvicorn
 
 | Flag | Notes |
 |---|---|
-| `--limit-concurrency` | Maximum concurrent connections; returns `503` when exceeded |
-| `--backlog` | Maximum number of connections to hold in backlog |
-| `--timeout-keep-alive` | Keep-alive timeout |
-| `--timeout-graceful-shutdown` | Maximum time to wait for in-flight requests on shutdown |
-| `--limit-max-requests` | Recycles a worker after N requests; contains slow leaks |
-| `--h11-max-incomplete-event-size` | Header buffer cap (default 16 KiB) |
+| `--limit-concurrency` | Maximum concurrent connections or tasks; excess requests get an immediate `503` (not queued). No default (unlimited) |
+| `--backlog` | TCP accept queue size passed to `listen()`; OS-level, independent of `--limit-concurrency` (default 2048) |
+| `--timeout-keep-alive` | Closes idle keep-alive connections after N seconds (default 5) |
+| `--timeout-graceful-shutdown` | Seconds to wait for graceful shutdown before terminating requests (no default) |
+| `--limit-max-requests` | Process exits after N requests; use with `--workers` or a process manager to contain slow leaks. Add `--limit-max-requests-jitter` so workers don't restart together |
+| `--h11-max-incomplete-event-size` | Max bytes buffered for an incomplete event (e.g. headers), `h11` only (default 16384) |
 
 ## Framework: FastAPI
 
 | Setting | Notes |
 |---|---|
-| `max_body_size` | Returns `413`; also works for chunked bodies |
-| `form_limits` | `max_fields`, `max_files`, `max_part_size`; returns `400` |
+| `max_body_size` (FastAPI ≥ 0.164.0) | Bytes; set on `FastAPI()`, `APIRouter`, `include_router()` or a single route. Returns `413` if the response has not started; counts bytes for chunked bodies too. Default `None` = inherit; no limit anywhere = unlimited |
+| `form_limits` (FastAPI ≥ 0.165.0) | `max_fields` (default 1000), `max_files` (default 1000), `max_part_size` (default 1 MiB); returns `400` |
 
-Note: The FastAPI version that introduced `max_body_size` is not verified here — check the installed version's documentation.
+Versions checked on 2026-12-10 by grepping the PyPI wheels: 0.163.0 has neither, 0.164.0 adds `max_body_size`, 0.165.0 adds `form_limits`.
 
 ## Security Advisory: Starlette CVE-2026-54283
 
-- **Starlette CVE-2026-54283:** Form limits were silently ignored for `urlencoded` bodies until Starlette `1.3.1`.
+- **Starlette CVE-2026-54283 (GHSA-82w8-qh3p-5jfq, CVSS 7.5):** `request.form()` enforced `max_fields`/`max_part_size` for `multipart/form-data` but silently ignored them for `application/x-www-form-urlencoded`. Affects Starlette 0.4.1 to 1.3.0; fixed in `1.3.1`.
 - **Lesson:** Pin dependency versions and upgrade promptly when security advisories are published.
 
-## Sources
+## Sources (checked 2026-12-10)
 
-- `https://raw.githubusercontent.com/encode/uvicorn/master/docs/settings.md`
-- `https://osv.dev/vulnerability/CVE-2026-54283`
-- `https://blog.nginx.org/blog/mitigating-ddos-attacks-with-nginx-and-nginx-plus`
+- nginx directives and defaults: `https://nginx.org/en/docs/http/ngx_http_core_module.html`
+- nginx DDoS guide (`limit_conn`, `limit_req`, timeouts): `https://blog.nginx.org/blog/mitigating-ddos-attacks-with-nginx-and-nginx-plus`
+- uvicorn flags and defaults: `https://raw.githubusercontent.com/encode/uvicorn/master/docs/settings.md`
+- FastAPI limits: `https://fastapi.tiangolo.com/advanced/request-body-limits/` and `https://fastapi.tiangolo.com/release-notes/`
+- Starlette advisory: `https://osv.dev/vulnerability/CVE-2026-54283`

@@ -196,6 +196,25 @@ State-mutating endpoints (transfers, orders, reservations, uploads) must accept 
 
 ---
 
+## Invariant 5 — Outbound Calls: Timeouts, Retries and Budgets
+
+### Rule
+
+Every outbound remote call (HTTP, DB, queue, DNS) must have explicit connect and read timeouts bounded by the caller's remaining deadline, and retries must be bounded by a single-layer retry budget.
+
+### Requirements
+
+- **Explicit connect and read timeouts:** Set both connect and read timeouts on every remote call. Python `requests` has no default timeout and can hang forever.
+- **Fit within the caller's deadline:** Clamp each outbound call's timeout to the caller's remaining monotonic deadline from Invariant 3 (`remaining = max(0.0, deadline - time.monotonic())`).
+- **Retry at one layer only:** Never stack retries across client, proxy, and SDK layers; stacked retries multiply load (3 layers × 3 tries = 27 calls).
+- **Capped exponential backoff with jitter:** Wait using exponential backoff with a maximum cap and random jitter between attempts.
+- **Enforce a retry budget:** Google SRE caps at 3 attempts per request and a per-client retry ratio under 10%; AWS uses a token bucket.
+- **Idempotency required for retries:** Retry only idempotent operations, or attach an idempotency key tied to Invariant 4's key.
+
+See [reference/outbound-calls.md](reference/outbound-calls.md) for a Python example.
+
+---
+
 ## Verification Requirements
 
 Test suites must exercise both failure and recovery paths:

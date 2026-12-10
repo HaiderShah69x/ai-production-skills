@@ -58,7 +58,7 @@ NOTES: <facts you left out, anything you were unsure of, or "none">
 
 ---
 
-## [ ] T2: Stop buffering the body in RAM in the canonical pattern
+## [x] T2: Stop buffering the body in RAM in the canonical pattern
 
 **Goal:** The Invariant 2 pseudo-code currently appends every frame to a `bytearray`, which contradicts "don't hold the whole payload in RAM".
 

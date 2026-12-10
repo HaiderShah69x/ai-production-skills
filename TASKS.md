@@ -117,7 +117,7 @@ NOTES: <facts you left out, anything you were unsure of, or "none">
 
 ---
 
-## [ ] T5: Update Checklist, Completion Protocol and version
+## [x] T5: Update Checklist, Completion Protocol and version
 
 **Goal:** Make the new rules part of "before you say done", and mark the version.
 
@@ -137,7 +137,7 @@ NOTES: <facts you left out, anything you were unsure of, or "none">
 
 ---
 
-## [ ] T6: Slim SKILL.md into reference files and tighten the description
+## [x] T6: Slim SKILL.md into reference files and tighten the description
 
 **Goal:** SKILL.md loads into context on every trigger, so keep it at the rules level (≤ 200 lines, ≤ 14000 bytes) and move details one level down. Narrow the trigger.
 

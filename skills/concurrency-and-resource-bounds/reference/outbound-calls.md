@@ -2,7 +2,7 @@
 
 Every remote call (HTTP, DB, queue, DNS) needs explicit connect and read timeouts that fit inside the caller's remaining monotonic deadline. Retry at **one layer** only (3 layers × 3 tries = 27 calls), with capped exponential backoff, jitter, a retry budget (e.g., max 3 attempts per request and <10% per-client retry ratio, or an AWS-style token bucket), and an idempotency key for non-idempotent operations.
 
-Python `requests` has no default timeout and can hang forever if `timeout` is omitted.
+Python `requests` has no default timeout and can hang forever if `timeout` is omitted. Note that `requests`'s read timeout is per-read (between received bytes), not a total request timeout.
 
 ## Python Example (`requests`)
 
@@ -32,7 +32,7 @@ def call_with_budget(url: str, *, payload: dict, idempotency_key: str,
                 headers={"Idempotency-Key": idempotency_key},
                 timeout=(connect_timeout, read_timeout),
             )
-            if resp.status_code < 500:
+            if resp.status_code < 500 and resp.status_code != 429:
                 return resp
         except (requests.Timeout, requests.ConnectionError):
             pass

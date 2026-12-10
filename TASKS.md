@@ -96,7 +96,7 @@ NOTES: <facts you left out, anything you were unsure of, or "none">
 
 ---
 
-## [ ] T4: Add Invariant 6, cancellation and graceful shutdown
+## [x] T4: Add Invariant 6, cancellation and graceful shutdown
 
 **Goal:** Agents often swallow `CancelledError` and leave spool files, DB handles and reservations behind. The disconnect test (T3 in the benchmark) depends on this.
 
@@ -123,10 +123,12 @@ NOTES: <facts you left out, anything you were unsure of, or "none">
 
 **Files:**
 - `SK/SKILL.md` (edit only: frontmatter `metadata.version`, `## Checklist ...` section, `## Completion Protocol ...` section)
+- `SK/reference/outbound-calls.md` (edit: add per-read timeout warning and retry 429 with backoff)
 
 **What to write:**
 - `metadata.version: "2.1.0"`. Do not touch `metadata.supersedes`.
-- Checklist: add one line each for platform limits used first, outbound timeout plus single retry layer, `CancelledError` re-raised with `finally` cleanup, and graceful shutdown deadline.
+- Checklist: add one line each for platform limits used first, caller deletes the spool file returned by `read_bounded_stream` on success, outbound timeout plus single retry layer, `CancelledError` re-raised with `finally` cleanup, and graceful shutdown deadline.
+- In `outbound-calls.md`: add a one-line warning that `requests` read timeout is per-read, not total; retry `429` with backoff in the example.
 - Completion Protocol: add that `bounds_probe.py` does **not** test Invariant 5 or Invariant 6, so the agent must list them under "not verified" unless it ran a specific test for them and pasted the output.
 
 **Done when:** `python check_p1.py T5` prints `RESULT: PASS`.

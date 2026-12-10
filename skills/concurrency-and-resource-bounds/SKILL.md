@@ -8,7 +8,7 @@ description: >-
   state, ingests external payloads, or manages network connections.
 compatibility: "Python 3.10+ for scripts/bounds_probe.py; psutil recommended. Guidance applies to any HTTP backend."
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   supersedes: "v1.0 (frozen 2026-11-29), kept unchanged at benchmark/skill01_rebuild/SKILL_v1_frozen.md. Published Skill 01 results apply to v1 only."
 ---
 
@@ -248,14 +248,18 @@ Test suites must exercise both failure and recovery paths:
 
 ## Checklist (apply before marking a task complete)
 
+- [ ] Platform limits configured at the outermost layer first (proxy, app server, framework) before any custom limit.
 - [ ] All shared-state mutations are atomic (DB-level conditional `UPDATE`, or SQLite `WAL` + `busy_timeout` + `BEGIN IMMEDIATE` for every writing transaction).
 - [ ] No lock or DB transaction is held across network or disk I/O (reserve → work → commit/release; leases on `pending` reservations).
 - [ ] Idempotency: 400 missing key, 409 in flight, stored response replayed for completed duplicates, 422 on payload mismatch, key released on failure, keys expire (unless the contract says otherwise).
-- [ ] `MAX_INGRESS_BYTES` parameterized from config/env and enforced upfront (`Content-Length`) and incrementally per frame before buffering/persisting.
+- [ ] `MAX_INGRESS_BYTES` parameterized from config/env and enforced upfront (`Content-Length`) and incrementally per frame before buffering/persisting; caller deletes the spool file returned by `read_bounded_stream` on success.
 - [ ] Global active connection limiter (`BoundedSemaphore` / `Semaphore`) and fast-reject `503`/`429` on pool saturation.
 - [ ] Multi-process OS-level IPC slot limiter (`fcntl.flock` / `msvcrt.locking`) when coordinating across multiple OS processes.
 - [ ] Explicit OS socket backlog configured before binding.
 - [ ] Monotonic dual deadlines (`timeout = max(0.0, deadline - time.monotonic())`) enforced at the protocol/transport ingress boundary across both header and body reads.
+- [ ] Outbound remote calls set explicit connect/read timeouts within the caller's deadline and retry at one layer only with capped backoff, jitter, and a retry budget.
+- [ ] `asyncio.CancelledError` is always re-raised after `finally` cleanup (spool files closed/deleted, reservations released).
+- [ ] Graceful SIGTERM shutdown drains in-flight requests within a deadline before closing DB handles and pools.
 - [ ] `try/finally` guarantees connection, timer, and permit cleanup on all paths (verified by post-attack benign recovery).
 - [ ] No empty `catch` / `except` blocks in test or production code.
 
@@ -276,4 +280,4 @@ A task touched by this skill is not done until it has been **run and attacked**,
 2. **Paste the probe output verbatim**, including the `sha256=` line and the final `exit N` line. Exit `0` = all checks passed. `1` = something failed. `2` = server never came up. `3` = checks were skipped (say which and why; a skip is not a pass).
 3. **If anything failed, fix the application code and re-run.** Report each failed run too; do not show only the last green one.
 4. **Harness rule (not negotiable):** never edit `bounds_probe.py`, the tests, or the limits to make a target pass. Never mock the thing under test, special-case probe requests, or add retries that hide a server fault. If the probe itself looks wrong, stop and say so with the evidence instead of changing it.
-5. **List what was not verified:** checks you skipped, platforms you did not run on, limits the probe does not cover (outbound calls, graceful shutdown, non-body inputs).
+5. **List what was not verified:** checks you skipped, platforms you did not run on, limits the probe does not cover (outbound calls, graceful shutdown, non-body inputs). Note that `bounds_probe.py` does **not** test Invariant 5 or Invariant 6, so list them under "not verified" unless you ran a specific test for them and pasted the output.

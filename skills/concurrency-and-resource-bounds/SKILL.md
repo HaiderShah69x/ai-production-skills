@@ -23,6 +23,22 @@ Prevent two classes of silent production failure:
 
 ---
 
+## Use the Platform First
+
+Before writing any custom transport, body-size, or concurrency limit, configure the built-in limit at the outermost layer that supports it:
+
+1. **Reverse proxy** (e.g., nginx) — header/body timeouts, max body size, per-IP connection and rate limits.
+2. **App server** (e.g., uvicorn) — concurrency caps, backlog, keep-alive, graceful shutdown, worker recycling, and header buffer caps.
+3. **Web framework** (e.g., FastAPI) — request body and form limits.
+
+- **Justify custom code:** Write hand-rolled limiters only for gaps the platform does not cover, and explain the gap in a comment.
+- **Never patch private server internals:** Do not subclass or monkey-patch private internals such as uvicorn's `H11Protocol` (8 of 32 benchmark candidates did this; it can break on any upgrade).
+- **Pin and upgrade:** Pin dependency versions and upgrade promptly on security advisories.
+
+See [reference/platform-limits.md](reference/platform-limits.md) for the specific settings at each layer.
+
+---
+
 ## Invariant 1 — Atomic Check-and-Act
 
 ### Rule

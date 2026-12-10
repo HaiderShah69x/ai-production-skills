@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 .ipc_slots*/
 .agents/
+TASKS.md/
+check_p1.py

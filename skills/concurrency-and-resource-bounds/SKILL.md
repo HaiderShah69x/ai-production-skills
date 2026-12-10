@@ -103,14 +103,23 @@ def read_bounded_stream(stream, declared_length=None):
     if declared_length is not None and int(declared_length) > MAX_INGRESS_BYTES:
         raise HttpError(413, "Payload Too Large", headers={"Connection": "close"})
 
-    buf = bytearray()
+    spool = tempfile.NamedTemporaryFile(dir=SPOOL_DIR, delete=False)
+    completed = False
     bytes_read = 0
-    for frame in stream.iter_frames(max_bytes=STREAM_CHUNK_BYTES):
-        bytes_read += len(frame)
-        if bytes_read > MAX_INGRESS_BYTES:
-            raise HttpError(413, "Payload Too Large", headers={"Connection": "close"})  # Check BEFORE buffering
-        buf.extend(frame)
-    return bytes(buf)
+    try:
+        for frame in stream.iter_frames(max_bytes=STREAM_CHUNK_BYTES):
+            bytes_read += len(frame)
+            if bytes_read > MAX_INGRESS_BYTES:
+                drain_within_budget(stream, DRAIN_MAX_BYTES, DRAIN_MAX_SECONDS)
+                raise HttpError(413, "Payload Too Large", headers={"Connection": "close"})  # Check BEFORE writing
+            spool.write(frame)
+        spool.flush()
+        completed = True
+        return spool.name
+    finally:
+        spool.close()
+        if not completed:
+            os.unlink(spool.name)
 ```
 
 ---

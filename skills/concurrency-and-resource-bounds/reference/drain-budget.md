@@ -1,8 +1,6 @@
 # Drain budget after an early 413
 
-When a body exceeds the cap mid-stream, the server keeps reading (and discarding) for a short,
-bounded window so the `413` response can reach the client before the connection closes, then
-closes the connection no matter what.
+When a body exceeds the cap mid-stream (or upfront on `Content-Length`), send `413` with `Connection: close`, then run the bounded drain (or honor `Expect: 100-continue`), because closing with unread bytes can send an RST and the client may never see the `413` *(recommended by independent review; not yet verified by this repo's tests)*. Stop draining at whichever limit is hit first, then close the connection.
 
 Two settings, both read from configuration:
 

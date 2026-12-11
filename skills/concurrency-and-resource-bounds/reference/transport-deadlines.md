@@ -11,7 +11,7 @@ TRANSPORT_READ_DEADLINE   = float(os.getenv("TRANSPORT_READ_DEADLINE", DEFAULT_R
 ABSOLUTE_REQUEST_DEADLINE = float(os.getenv("ABSOLUTE_REQUEST_DEADLINE", DEFAULT_ABS_DEADLINE))
 ```
 
-- **Global Connection Pool Bounding & Fail-Fast Backpressure:** Enforce `MAX_CONCURRENCY` with a bounded semaphore (`threading.BoundedSemaphore` / `asyncio.Semaphore`). When saturated beyond a short acquisition timeout, reject immediately with `503 Service Unavailable` or `429 Too Many Requests` (`Connection: close`) and close cleanly.
+- **Global Connection Pool Bounding & Fail-Fast Backpressure:** Enforce `MAX_CONCURRENCY` with a bounded semaphore (`threading.BoundedSemaphore` / `asyncio.Semaphore`). When saturated beyond a short acquisition timeout, reject immediately with `503 Service Unavailable` (`Connection: close`) and close cleanly (`429 Too Many Requests` is only for per-client limits).
 - **Architectural Boundary:**
   - *Single-Process Thread Semaphores:* Manage active worker pool limits within a single process address space.
   - *Multi-Process IPC Slot Bounding:* Coordinate global concurrency across OS server processes using OS-level file-lock token buckets (`fcntl.flock` on POSIX / `msvcrt.locking` on Windows).

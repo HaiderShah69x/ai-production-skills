@@ -6,7 +6,7 @@ description: >-
   budgets, and cancellation cleanup. Use when implementing or reviewing HTTP/API
   handlers that ingest request bodies, mutate shared state under concurrency,
   require idempotency keys, or call external services.
-compatibility: "Python 3.10+ for scripts/bounds_probe.py; psutil recommended. Guidance applies to any HTTP backend."
+compatibility: "Python 3.10+ for scripts/bounds_probe.py; async guidance (asyncio.timeout, TaskGroup) requires Python 3.11+. Examples and tests are Python only (ASGI/stdlib); principles are language neutral but unverified elsewhere."
 metadata:
   version: "2.2.0"
   supersedes: "v1.0 (frozen 2026-11-29), kept unchanged at benchmark/skill01_rebuild/SKILL_v1_frozen.md. Published Skill 01 results apply to v1 only."
@@ -46,7 +46,7 @@ No handler may read an unbounded amount of client-supplied data into memory.
 
 ### Requirements
 - **Parameterize `MAX_INGRESS_BYTES` and `STREAM_CHUNK_BYTES`** from config/env. **Forbid unbounded `.read()` / `ioutil.ReadAll` / `body.text()`** calls without an enforced size cap.
-- **Reject upfront:** If `Content-Length > MAX_INGRESS_BYTES`, respond immediately with HTTP `413` (`Connection: close`) before reading body bytes; never drop with a TCP RST.
+- **Reject upfront:** If `Content-Length > MAX_INGRESS_BYTES`, send HTTP `413` with `Connection: close`, then run the bounded drain (or honor `Expect: 100-continue`), because closing with unread bytes can send an RST and the client may never see the `413` *(recommended by independent review; not yet verified by this repo's tests)*. Reject multiple or conflicting `Content-Length` headers and `Content-Length` together with `Transfer-Encoding` (`400`) *(recommended by independent review; not yet verified by this repo's tests)*.
 - **Stream with running byte count:** Maintain `bytes_read <= MAX_INGRESS_BYTES` **BEFORE** buffering or writing each frame, spooling frames to a temp file (`tempfile.NamedTemporaryFile(dir=SPOOL_DIR, delete=False)`) rather than RAM. Always close and delete the spool file in `finally` unless completed; the caller must delete it on success.
 - **Bounded drain on early 413:** Consume in-flight chunks in constant memory under `DRAIN_MAX_BYTES` and `DRAIN_MAX_SECONDS` (whichever hits first), then close (`Connection: close`). Unbounded draining is a DoS vector, so the drain deadline is non-negotiable. See [reference/drain-budget.md](reference/drain-budget.md).
 
@@ -58,7 +58,7 @@ STREAM_CHUNK_BYTES = int(os.getenv("STREAM_CHUNK_BYTES", DEFAULT_STREAM_CHUNK_BY
 
 def read_bounded_stream(stream, declared_length=None):
     if declared_length is not None:
-        if not str(declared_length).isdigit():  # "abc", "-5", "1,2" -> 400, not a 500
+        if not re.fullmatch(r"[0-9]{1,19}", str(declared_length)):  # "abc", "-5", "1,2", "²", "١٢" -> 400
             raise HttpError(400, "Bad Content-Length", headers={"Connection": "close"})
         if int(declared_length) > MAX_INGRESS_BYTES:
             raise HttpError(413, "Payload Too Large", headers={"Connection": "close"})
@@ -88,7 +88,7 @@ def read_bounded_stream(stream, declared_length=None):
 Every network connection — inbound or outbound — must have explicit monotonic deadlines, global pool capacity bounds, and must be released on disconnect, idle timeout, or cumulative deadline breach.
 
 ### Requirements
-- **Pool bounding & backpressure:** Enforce `MAX_CONCURRENCY` via bounded semaphore (`503`/`429` + `Connection: close` on saturation), IPC slot guards across processes, and explicit `SOCKET_BACKLOG`.
+- **Pool bounding & backpressure:** Enforce `MAX_CONCURRENCY` via bounded semaphore (`503` + `Connection: close` for global saturation; `429` only for per-client limits), IPC slot guards across processes, and explicit `SOCKET_BACKLOG`.
 - **Monotonic dual deadlines:** Enforce `TRANSPORT_READ_DEADLINE` (per-read idle) and `ABSOLUTE_REQUEST_DEADLINE` (cumulative via `time.monotonic()`) at the protocol/transport ingress boundary across both headers and body.
 - **Resource release:** Always reclaim sockets, timers, and permits in `try/finally`, and handle `ConnectionResetError`, `BrokenPipeError`, and `OSError` cleanly. See [reference/transport-deadlines.md](reference/transport-deadlines.md).
 - **Owning-thread deadline enforcement:** Enforce the total request deadline in the thread that owns the socket (never `shutdown()`/`close()` from a timer thread) by wrapping the raw reader so every receive bounds `remaining_deadline`; see [reference/transport-deadlines.md](reference/transport-deadlines.md).
@@ -98,7 +98,7 @@ Every network connection — inbound or outbound — must have explicit monotoni
 ### Rule
 State-mutating endpoints must accept an idempotency key so a network retry never applies the mutation twice, and a retrying client gets the **original result** back.
 
-### Required behavior (IETF `draft-ietf-httpapi-idempotency-key-header`, Stripe-style)
+### Required behavior (IETF `draft-ietf-httpapi-idempotency-key-header`, work in progress; semantics may change)
 
 | Situation | Response |
 |---|---|
@@ -106,8 +106,8 @@ State-mutating endpoints must accept an idempotency key so a network retry never
 | Key never seen | Process normally (reserve → work → commit, Invariant 1) |
 | Same key, original request **still in flight** | `409` (client retries later) |
 | Same key, original **completed**, same payload | Replay the stored status code and body; do not re-run the mutation |
-| Same key, **different payload** (fingerprint mismatch) | `422` |
-| Original failed or was aborted before commit | Key is released; a retry processes normally |
+| Same key, **different payload** (fingerprint mismatch) | `422` *(from IETF draft; Stripe returns `400`)* |
+| Original failed or was aborted before commit | Key is released; a retry processes normally *(this skill's own policy; Stripe replays stored failures)* |
 
 ### Requirements
 - Store state, owner id, `locked_at`, request fingerprint, and response; scope keys to `(user_id, key)`; commit the mutation and `completed` state in the same atomic transaction; expire keys with a reaper; follow contract-specific duplicate policy (`409` if required). See [reference/sqlite-idempotency.md](reference/sqlite-idempotency.md).
@@ -118,7 +118,7 @@ State-mutating endpoints must accept an idempotency key so a network retry never
 Every outbound remote call (HTTP, DB, queue, DNS) must have explicit connect and read timeouts bounded by the caller's remaining deadline, and retries must be bounded by a single-layer retry budget.
 
 ### Requirements
-- Set explicit connect and read timeouts on every remote call (`requests` has no default timeout and can hang forever); clamp timeouts to Invariant 3's remaining monotonic deadline. A per-read timeout is **not** a deadline: a server trickling bytes can outlast it, so check the deadline while reading the body.
+- Set explicit connect and read timeouts on every remote call (`requests` has no default timeout and can hang forever; connect/read timeouts do **not** cover DNS resolution in Python); clamp timeouts to Invariant 3's remaining monotonic deadline. A per-read timeout is **not** a deadline: a server trickling bytes can outlast it, so check the deadline while reading the body.
 - Retry at **one layer** only (stacked retries multiply: 3 layers × 3 tries = 27 calls), using capped exponential backoff with **jitter** and a **retry budget** (Google SRE: 3 attempts, <10% retry ratio; AWS: token bucket).
 - Retry only idempotent operations, or send an idempotency key tied to Invariant 4's key. See [reference/outbound-calls.md](reference/outbound-calls.md).
 
@@ -141,7 +141,7 @@ See [reference/verification.md](reference/verification.md) for the required fail
 - [ ] No lock or DB transaction held across network or disk I/O (reserve → work → commit/release; leases on `pending` reservations).
 - [ ] Idempotency: 400 missing key, 409 in flight, stored response replayed for completed duplicates, 422 on payload mismatch, key released on failure, keys expire (unless contract says otherwise).
 - [ ] `MAX_INGRESS_BYTES` parameterized from config/env and enforced upfront (`Content-Length`) and incrementally per frame to a spool file; caller deletes the spool file returned by `read_bounded_stream` on success.
-- [ ] Global active connection limiter (`BoundedSemaphore`/`Semaphore`), multi-process IPC slot limiter (`fcntl.flock`/`msvcrt.locking`), explicit `SOCKET_BACKLOG`, and `503`/`429` on saturation.
+- [ ] Global active connection limiter (`BoundedSemaphore`/`Semaphore`), multi-process IPC slot limiter (`fcntl.flock`/`msvcrt.locking`), explicit `SOCKET_BACKLOG`, and `503` on global saturation (`429` only for per-client limits).
 - [ ] Monotonic dual deadlines (`timeout = max(0.0, deadline - time.monotonic())`) enforced at the transport ingress boundary across header and body reads.
 - [ ] Outbound remote calls set explicit connect/read timeouts within the caller's deadline and retry at one layer only with capped backoff, jitter, and a retry budget.
 - [ ] `asyncio.CancelledError` is always re-raised after `finally` cleanup (spool files closed/deleted, reservations released).

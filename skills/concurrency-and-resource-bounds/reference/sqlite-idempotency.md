@@ -13,7 +13,7 @@
   ```
   Inspect the affected row count (`rowcount == 1` confirms reservation; `rowcount == 0` signals exhaustion). Alternatively, use strict transactional isolation (`BEGIN IMMEDIATE`, `SELECT ... FOR UPDATE` under `SERIALIZABLE` or `REPEATABLE READ`) or distributed lock managers with explicit leases.
 - **SQLite Concurrency Requirements:** Configure SQLite with `PRAGMA journal_mode=WAL;` and a non-zero `PRAGMA busy_timeout=<ms>;`, and start every transaction that may write with `BEGIN IMMEDIATE`. WAL + `busy_timeout` alone is not enough: a deferred transaction that reads first and then writes cannot upgrade its lock once another connection has committed, and fails with `SQLITE_BUSY` immediately without waiting for the busy timeout. `BEGIN IMMEDIATE` takes the write lock up front so the busy timeout applies. Map a lock timeout that still occurs to `503` + `Retry-After`, never `500`.
-- **Explicit Worker Rejection Signals:** Map `cursor.rowcount == 0` to a deterministic rejection (`409 Conflict` or domain `False`), and catch datastore contention exceptions as structured transient backoff responses (`503` / `429`).
+- **Explicit Worker Rejection Signals:** Map `cursor.rowcount == 0` to a deterministic rejection (`409 Conflict` or domain `False`), and catch datastore contention exceptions as structured transient backoff responses (`503` Service Unavailable; `429` is only for per-client limits).
 - **Reserve → Work → Commit or Release:**
   1. **Reserve** in a short atomic transaction: write a durable `pending` record (with owner id and timestamp) and commit immediately.
   2. **Work** outside any transaction or lock: stream to disk, call external APIs (passing a derived idempotency key).

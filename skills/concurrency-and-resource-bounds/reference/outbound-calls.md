@@ -9,9 +9,11 @@ The example below enforces the deadline while reading the **body** (`stream=True
 ## Python Example (`requests`)
 
 ```python
+import contextlib
 import random
 import time
 import requests
+import urllib3
 
 MAX_ATTEMPTS = 3
 BASE_DELAY_S = 0.1
@@ -19,7 +21,7 @@ MAX_DELAY_S = 2.0
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 def call_with_budget(url: str, *, payload: dict, idempotency_key: str,
-                     deadline: float, retry_budget) -> requests.Response:
+                     deadline: float, retry_budget) -> tuple[int, bytes]:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -29,33 +31,36 @@ def call_with_budget(url: str, *, payload: dict, idempotency_key: str,
         read_timeout = min(5.0, remaining)
 
         try:
-            resp = requests.post(
-                url,
-                json=payload,
-                headers={"Idempotency-Key": idempotency_key},
-                timeout=(connect_timeout, read_timeout),
-                stream=True,  # read the body ourselves so the deadline applies
-            )
-            if resp.status_code < 500 and resp.status_code != 429:
-                body = bytearray()
-                while True:
-                    # read1 returns as soon as any bytes arrive (urllib3 2.x;
-                    # checked on 2.8.0). iter_content() blocks until its
-                    # chunk is full, so it would ignore the deadline.
-                    chunk = resp.raw.read1(64 * 1024, decode_content=True)
-                    if not chunk:
-                        break
-                    if time.monotonic() >= deadline:
-                        resp.close()
-                        raise TimeoutError("Caller deadline exhausted while reading body")
-                    body += chunk
-                    if len(body) > MAX_RESPONSE_BYTES:
-                        resp.close()
-                        raise ValueError("Response body over MAX_RESPONSE_BYTES")
-                resp._content = bytes(body)  # so resp.content / resp.json() work
-                return resp
-            resp.close()  # 429/5xx: free the connection before retrying
-        except (requests.Timeout, requests.ConnectionError):
+            with contextlib.closing(
+                requests.post(
+                    url,
+                    json=payload,
+                    headers={"Idempotency-Key": idempotency_key},
+                    timeout=(connect_timeout, read_timeout),
+                    stream=True,  # read the body ourselves so the deadline applies
+                )
+            ) as resp:
+                if resp.status_code < 500 and resp.status_code != 429:
+                    body = bytearray()
+                    while True:
+                        # read1 returns as soon as any bytes arrive (urllib3 2.x;
+                        # checked on 2.8.0). iter_content() blocks until its
+                        # chunk is full, so it would ignore the deadline.
+                        chunk = resp.raw.read1(64 * 1024, decode_content=True)
+                        if not chunk:
+                            break
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("Caller deadline exhausted while reading body")
+                        body += chunk
+                        if len(body) > MAX_RESPONSE_BYTES:
+                            raise ValueError("Response body over MAX_RESPONSE_BYTES")
+                    return resp.status_code, bytes(body)
+        except (
+            requests.Timeout,
+            requests.ConnectionError,
+            urllib3.exceptions.ReadTimeoutError,
+            urllib3.exceptions.ProtocolError,
+        ):
             pass
 
         if attempt == MAX_ATTEMPTS or not retry_budget.try_consume():

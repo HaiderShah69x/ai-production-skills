@@ -7,7 +7,7 @@ def doc_code(rel, after=None):
     if after: text = text[text.index(after):]
     return re.search(r"```python\n(.*?)```", text, re.S).group(1)
 
-import socket, threading, time
+import json, socket, threading, time
 import random, requests
 hits = {}
 def serve(conn, path):
@@ -21,6 +21,8 @@ def serve(conn, path):
             for _ in range(20): time.sleep(0.4); conn.sendall(b"x")
         elif path == "/trickle-headers":
             for b in b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n": time.sleep(0.2); conn.sendall(bytes([b]))
+        elif path == "/reset-body":
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nhello")
     except OSError: pass
     finally: conn.close()
 def listener(s):
@@ -34,21 +36,36 @@ s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(50)
 port = s.getsockname()[1]
 threading.Thread(target=listener, args=(s,), daemon=True).start()
 exec(doc_code("reference/outbound-calls.md"))
+opened_resps, closed_resps = [0], [0]
+_orig_post = requests.post
+def _tracked_post(*a, **kw):
+    r = _orig_post(*a, **kw)
+    opened_resps[0] += 1
+    _orig_close = r.close
+    def _close():
+        closed_resps[0] += 1
+        return _orig_close()
+    r.close = _close
+    return r
+requests.post = _tracked_post
 class Budget:
     def __init__(s, n): s.n = n
     def try_consume(s):
         if s.n <= 0: return False
         s.n -= 1; return True
-for path in ["/hang", "/429", "/503", "/trickle-body", "/trickle-headers"]:
+for path in ["/hang", "/429", "/503", "/trickle-body", "/trickle-headers", "/reset-body"]:
     for label, budget in [("budget ok", Budget(10)), ("budget empty", Budget(0))]:
         t0 = time.monotonic(); DEADLINE = 2.0
         try:
-            r = call_with_budget(f"http://127.0.0.1:{port}{path}", payload={}, idempotency_key="k",
-                                 deadline=time.monotonic() + DEADLINE, retry_budget=budget)
-            out = f"returned {r.status_code}"
+            st, _ = call_with_budget(f"http://127.0.0.1:{port}{path}", payload={}, idempotency_key="k",
+                                     deadline=time.monotonic() + DEADLINE, retry_budget=budget)
+            out = f"returned {st}"
         except Exception as e: out = f"{type(e).__name__}: {e}"
         el = time.monotonic() - t0
         print(f"{path:17} {label:12} {out:55} {el:5.2f}s {'OVER DEADLINE' if el > DEADLINE + 0.2 else ''}")
+        if path == "/reset-body":
+            assert out.startswith("RuntimeError:"), f"Expected clean RuntimeError on /reset-body, got {out}"
+            assert opened_resps[0] == closed_resps[0], f"Leaked responses: opened={opened_resps[0]} closed={closed_resps[0]}"
     print("  server hits so far:", hits.get(path))
 # sanity: normal and gzip bodies still readable
 import http.server, gzip
@@ -64,5 +81,5 @@ class H(http.server.BaseHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 for pth in ("/ok", "/gz"):
-    r = call_with_budget(f"http://127.0.0.1:{srv.server_port}{pth}", payload={}, idempotency_key="k", deadline=time.monotonic()+2, retry_budget=Budget(1))
-    print(pth, r.status_code, r.json())
+    st, body = call_with_budget(f"http://127.0.0.1:{srv.server_port}{pth}", payload={}, idempotency_key="k", deadline=time.monotonic()+2, retry_budget=Budget(1))
+    print(pth, st, json.loads(body))

@@ -37,6 +37,7 @@ def case(name, fn):
     peak=tracemalloc.get_traced_memory()[1]; tracemalloc.stop()
     print(f"{name}: {out} | files left={os.listdir(SPOOL_DIR)} | peak py RAM={peak/1024:.0f} KiB")
     for f in os.listdir(SPOOL_DIR): os.unlink(os.path.join(SPOOL_DIR,f))
+    return out
 case("under cap 40MB", lambda: read_bounded_stream(Stream(40*2**20)))
 case("declared CL 60MB", lambda: read_bounded_stream(Stream(60*2**20), "62914560"))
 case("chunked 200MB no CL", lambda: read_bounded_stream(Stream(200*2**20)))
@@ -45,3 +46,5 @@ case("client reset at 10MB", lambda: read_bounded_stream(Stream(40*2**20, fail_a
 case("lying CL=10 then 60MB", lambda: read_bounded_stream(Stream(60*2**20), "10"))
 case("bad CL 'abc'", lambda: read_bounded_stream(Stream(10), "abc"))
 case("negative CL", lambda: read_bounded_stream(Stream(10), "-5"))
+assert case("unicode superscript CL '²'", lambda: read_bounded_stream(Stream(10), "²")) == "HttpError 400"
+assert case("unicode arabic CL '١٢'", lambda: read_bounded_stream(Stream(10), "١٢")) == "HttpError 400"

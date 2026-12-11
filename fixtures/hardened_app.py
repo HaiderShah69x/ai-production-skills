@@ -21,6 +21,7 @@ Implements all three invariants from skills/concurrency-and-resource-bounds/SKIL
 """
 
 import argparse
+import io
 import json
 import os
 import pathlib
@@ -50,6 +51,24 @@ DB_PATH = pathlib.Path(__file__).parent / "store_hardened.db"
 IPC_LOCK_DIR = pathlib.Path(__file__).parent / ".ipc_slots"
 
 CONNECTION_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_CONNECTIONS)
+
+
+class DeadlineRawReader(io.RawIOBase):
+    def __init__(self, sock: socket.socket, start: float, total: float, per_read: float) -> None:
+        self.sock = sock
+        self.start = start
+        self.total = total
+        self.per_read = per_read
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> int:
+        remaining = self.total - (time.monotonic() - self.start)
+        if remaining <= 0:
+            raise TimeoutError("Absolute request deadline exceeded")
+        self.sock.settimeout(max(0.01, min(self.per_read, remaining)))
+        return self.sock.recv_into(b)
 
 
 class OSConcurrencyGuard:
@@ -178,6 +197,7 @@ class HardenedHandler(BaseHTTPRequestHandler):
         pass
 
     def setup(self):
+        self._req_start = time.monotonic()
         self.acquired_slot = False
         self.ipc_slot_fd = None
         sem_acquired = False
@@ -219,23 +239,15 @@ class HardenedHandler(BaseHTTPRequestHandler):
                 self.acquired_slot = False
             raise
 
-        if self.acquired_slot:
-            # Enforce absolute request deadline on the raw connection
-            self.deadline_timer = threading.Timer(
-                ABSOLUTE_REQUEST_TIMEOUT, self._force_close_deadline
-            )
-            self.deadline_timer.daemon = True
-            self.deadline_timer.start()
-
-    def _force_close_deadline(self):
-        try:
-            self.connection.shutdown(socket.SHUT_RDWR)
-        except Exception:
-            pass
-        try:
-            self.connection.close()
-        except Exception:
-            pass
+        old_rfile = getattr(self, "rfile", None)
+        if old_rfile is not None:
+            try:
+                old_rfile.close()
+            except OSError:
+                pass
+        self.rfile = io.BufferedReader(
+            DeadlineRawReader(self.connection, self._req_start, ABSOLUTE_REQUEST_TIMEOUT, READ_TIMEOUT)
+        )
 
     def handle(self):
         if not getattr(self, "acquired_slot", False):
@@ -258,17 +270,21 @@ class HardenedHandler(BaseHTTPRequestHandler):
                 pass
             self.close_connection = True
             return
-        super().handle()
+        elapsed = time.monotonic() - getattr(self, "_req_start", time.monotonic())
+        self.connection.settimeout(max(0.01, min(READ_TIMEOUT, ABSOLUTE_REQUEST_TIMEOUT - elapsed)))
+        try:
+            super().handle()
+        except (socket.timeout, TimeoutError):
+            self._send_408()
 
     def finish(self):
-        if hasattr(self, "deadline_timer"):
-            try:
-                self.deadline_timer.cancel()
-            except Exception:
-                pass
         try:
             super().finish()
         finally:
+            try:
+                self.connection.close()
+            except OSError:
+                pass
             if getattr(self, "ipc_slot_fd", None) is not None:
                 os_concurrency_guard.release(self.ipc_slot_fd)
                 self.ipc_slot_fd = None
@@ -344,7 +360,7 @@ class HardenedHandler(BaseHTTPRequestHandler):
     # POST /upload — Invariant 2 & 3: bounded streaming read & deadline
     # ------------------------------------------------------------------
     def _handle_upload(self) -> None:
-        start_time = time.monotonic()
+        start_time = getattr(self, "_req_start", time.monotonic())
 
         raw_cl = self.headers.get("Content-Length")
         expected_len = None
@@ -368,10 +384,9 @@ class HardenedHandler(BaseHTTPRequestHandler):
             elapsed = time.monotonic() - start_time
             if elapsed >= ABSOLUTE_REQUEST_TIMEOUT:
                 self._send_408()
-                return
+                raise TimeoutError("Absolute request deadline exceeded")
 
-            remaining_time = max(0.01, ABSOLUTE_REQUEST_TIMEOUT - elapsed)
-            current_timeout = min(READ_TIMEOUT, remaining_time)
+            current_timeout = max(0.01, min(READ_TIMEOUT, ABSOLUTE_REQUEST_TIMEOUT - elapsed))
             self.connection.settimeout(current_timeout)
 
             if expected_len is not None:
@@ -418,10 +433,6 @@ class HardenedHandler(BaseHTTPRequestHandler):
             pass
         finally:
             self.close_connection = True
-            try:
-                self.connection.close()
-            except Exception:
-                pass
 
     def _json(self, status: int, body: dict) -> None:
         payload = json.dumps(body).encode()
@@ -437,10 +448,7 @@ class HardenedHandler(BaseHTTPRequestHandler):
         except Exception:
             pass
         finally:
-            try:
-                self.connection.close()
-            except Exception:
-                pass
+            self.close_connection = True
 
 
 class HardenedHTTPServer(ThreadingHTTPServer):

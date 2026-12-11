@@ -46,10 +46,13 @@ Enforce deadlines at the protocol/transport ingress boundary before request-body
 
 ## Single-Thread Deadline Reader (Observed on Windows, Python 3.14.0)
 
-- **Enforce the total request deadline in the thread that owns the socket:** Wrap the raw reader so every receive sets the socket timeout to `min(per_read_timeout, remaining_deadline)` and raises `TimeoutError` once the deadline has passed. Per-read timeouts alone do not bound a slow header drip (observed `12.69s` against a `4s` deadline on Windows, Python 3.14.0, `fixtures/hardened_app.py`).
+- **Enforce the total request deadline in the thread that owns the socket:** Wrap the raw reader so every receive sets the socket timeout to `min(per_read_timeout, remaining_deadline)` and raises `TimeoutError` once the deadline has passed. Per-read timeouts alone do not bound a slow header drip (observed `12.69s` against a `4s` deadline in an intermediate variant of `fixtures/hardened_app.py` that used only per-read timeouts on Windows, Python 3.14.0 — not in the final version).
 - **Never `shutdown()` or `close()` a socket from a timer or other thread while the handler thread uses it:** Doing so crashed the process (observed on Windows, Python 3.14.0) in 7 of 30 runs; moving the deadline into the owning thread gave 0 of 30 crashes.
 
 ```python
+import io, socket, time
+
+
 class DeadlineRawReader(io.RawIOBase):
     def __init__(self, sock: socket.socket, start: float, total: float, per_read: float) -> None:
         self.sock = sock

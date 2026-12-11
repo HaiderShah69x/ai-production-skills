@@ -8,7 +8,7 @@ description: >-
   require idempotency keys, or call external services.
 compatibility: "Python 3.10+ for scripts/bounds_probe.py; psutil recommended. Guidance applies to any HTTP backend."
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
   supersedes: "v1.0 (frozen 2026-11-29), kept unchanged at benchmark/skill01_rebuild/SKILL_v1_frozen.md. Published Skill 01 results apply to v1 only."
 ---
 

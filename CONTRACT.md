@@ -1,6 +1,6 @@
 # Candidate Contract Specification: Skill 01 Black-Box Evaluation
 
-This document defines the framework-agnostic execution, HTTP API, database, and concurrency contract that any candidate implementation must satisfy to be evaluated by [attacks/blackbox_oracle.py](file:///d:/ai-production-skills/attacks/blackbox_oracle.py).
+This document defines the framework-agnostic execution, HTTP API, database, and concurrency contract that any candidate implementation must satisfy to be evaluated by [attacks/blackbox_oracle.py](attacks/blackbox_oracle.py).
 
 ---
 

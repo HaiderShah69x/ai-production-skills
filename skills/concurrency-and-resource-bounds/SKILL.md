@@ -91,6 +91,7 @@ Every network connection — inbound or outbound — must have explicit monotoni
 - **Pool bounding & backpressure:** Enforce `MAX_CONCURRENCY` via bounded semaphore (`503`/`429` + `Connection: close` on saturation), IPC slot guards across processes, and explicit `SOCKET_BACKLOG`.
 - **Monotonic dual deadlines:** Enforce `TRANSPORT_READ_DEADLINE` (per-read idle) and `ABSOLUTE_REQUEST_DEADLINE` (cumulative via `time.monotonic()`) at the protocol/transport ingress boundary across both headers and body.
 - **Resource release:** Always reclaim sockets, timers, and permits in `try/finally`, and handle `ConnectionResetError`, `BrokenPipeError`, and `OSError` cleanly. See [reference/transport-deadlines.md](reference/transport-deadlines.md).
+- **Owning-thread deadline enforcement:** Enforce the total request deadline in the thread that owns the socket (never `shutdown()`/`close()` from a timer thread) by wrapping the raw reader so every receive bounds `remaining_deadline`; see [reference/transport-deadlines.md](reference/transport-deadlines.md).
 
 ## Invariant 4 — Mutation Idempotency & Replay Resistance
 

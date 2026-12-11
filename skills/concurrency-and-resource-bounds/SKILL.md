@@ -107,10 +107,11 @@ State-mutating endpoints must accept an idempotency key so a network retry never
 | Same key, original request **still in flight** | `409` (client retries later) |
 | Same key, original **completed**, same payload | Replay the stored status code and body; do not re-run the mutation |
 | Same key, **different payload** (fingerprint mismatch) | `422` *(from IETF draft; Stripe returns `400`)* |
-| Original failed or was aborted before commit | Key is released; a retry processes normally *(this skill's own policy; Stripe replays stored failures)* |
+| Same key, ambiguous outcome (`unknown` after external call started) | Reconcile using the same derived downstream key, or return `409` (`outcome unknown`); never issue a new downstream key |
+| Original failed before any external side effect | Key is released; a retry processes normally *(this skill's own policy; Stripe replays stored failures)* |
 
 ### Requirements
-- Store state, owner id, `locked_at`, request fingerprint, and response; scope keys to `(user_id, key)`; commit the mutation and `completed` state in the same atomic transaction; expire keys with a reaper; follow contract-specific duplicate policy (`409` if required). See [reference/sqlite-idempotency.md](reference/sqlite-idempotency.md).
+- Store state (`pending`/`completed`/`unknown`), owner id, monotonic `fence` token, `locked_at`, `external_started`, derived `downstream_key` (`hash(user_id, endpoint, key)`), request fingerprint, and response; scope keys to `(user_id, key)`; increment `fence` on lease reclaim and guard every transition with `WHERE owner=? AND fence=?` (`rowcount == 1`); expire keys with a reaper; follow contract-specific duplicate policy (`409` if required). See [reference/sqlite-idempotency.md](reference/sqlite-idempotency.md).
 
 ## Invariant 5 — Outbound Calls: Timeouts, Retries and Budgets
 

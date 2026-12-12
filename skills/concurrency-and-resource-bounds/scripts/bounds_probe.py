@@ -49,7 +49,7 @@ try:
 except ImportError:
     psutil = None
 
-PROBE_VERSION = "1.2.0"
+PROBE_VERSION = "1.2.1"
 CHECK_NAMES = ("missing_key", "stream", "declared_oversize", "chunked_oversize", "disconnect",
                "oversize_fast", "race", "fingerprint", "slow_body", "slow_header", "recovery")
 STATUS_RE = re.compile(rb"HTTP/\d\.\d\s+(\d{3})")
@@ -116,6 +116,33 @@ def tree_rss_mib(pid: int) -> float | None:
         return total / (1024.0 * 1024.0)
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return None
+
+
+def wait_steady_rss(pid: int, quiet_s: float = 2.0, cap_s: float = 15.0) -> bool:
+    """Wait until the process count and tree RSS stop changing for quiet_s.
+
+    One worker answering does not mean all workers have started; a late worker's startup memory
+    would otherwise be counted as growth caused by the request. Returns False if cap_s passes first.
+    A worker that stays idle longer than quiet_s before importing can still slip through.
+    """
+    def _snapshot() -> tuple[int, float]:
+        try:
+            count = 1 + len(psutil.Process(pid).children(recursive=True))
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            count = 0
+        return count, tree_rss_mib(pid) or 0.0
+
+    give_up = time.monotonic() + cap_s
+    count, rss = _snapshot()
+    since = time.monotonic()
+    while time.monotonic() < give_up:
+        time.sleep(0.1)
+        new_count, new_rss = _snapshot()
+        if new_count != count or abs(new_rss - rss) > 0.25:
+            count, rss, since = new_count, new_rss, time.monotonic()
+        elif time.monotonic() - since >= quiet_s:
+            return True
+    return False
 
 
 def open_files_under(pid: int, directory: pathlib.Path) -> list[str]:
@@ -261,6 +288,7 @@ class Probe:
         simple_post(self.t, f"warm-{uuid.uuid4()}", b"W" * 64)
         time.sleep(0.3)
         measure = psutil is not None and self.pid is not None
+        steady = wait_steady_rss(self.pid) if measure else True
         base = tree_rss_mib(self.pid) if measure else None
         peak = base
         stop = threading.Event()
@@ -298,6 +326,8 @@ class Probe:
         detail = (f"status={st}, bytes={size}, elapsed={el:.2f}s, "
                   f"dRSS={'n/a' if drss is None else f'{drss:.2f} MiB'} (<= {self.a.rss_budget_mib}), "
                   f"new_spool_files={len(new_files) if self.spool else 'n/a'}")
+        if not steady:
+            detail += ", note: server memory never settled before the baseline"
         if problems:
             self.record(name, "FAIL", detail + " | " + "; ".join(problems), http_status=st, drss_mib=drss)
         elif drss is None:

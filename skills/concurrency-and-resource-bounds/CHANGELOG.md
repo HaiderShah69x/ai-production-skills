@@ -6,6 +6,8 @@
 - **TESTED:** new `slow_header_deadline` check (1 byte/s header drip). Fails on `examples/replay_ingest_server.py` under bare uvicorn (no header timeout) and on `fixtures/vulnerable_app.py`; passes on `fixtures/hardened_app.py`. Not yet run by the probe through nginx.
 - **TESTED:** new `--header-deadline-at {server,proxy}` option (default `server`). `proxy` reports `slow_header_deadline` as `SKIP` (exit 3, or 0 with `--allow-skip`), for bare uvicorn behind a proxy. The check has **not** been run through nginx.
 - **DOC-ONLY:** stopped tracking a server log committed by mistake in v2.4 (`examples/bounds_probe_server_57784.log`) and ignored `*.log` under `examples/`.
+- **TESTED:** `bounds_probe.py` v1.2.1: `stream_within_cap_rss` now waits until the server's process count and memory are steady for 2 s before taking its baseline (the 2 MiB limit is unchanged). With the example's second worker started 1 s late, 1.2.0 failed 3 of 3 runs (5.87 to 7.55 MiB) and 1.2.1 passes. It is a heuristic: a worker that starts later than that can still be counted.
+- **DOC-ONLY:** removed the unused `fixtures/auth_hardened.db` and `fixtures/auth_vulnerable.db` and the two tracked `.pyc` files.
 - **TESTED:** unknown or empty `--only` names now exit 2 (before, they ran nothing and exited 0).
 - **DOC-ONLY:** Completion Protocol in `SKILL.md` is now conditional on the endpoint type, with `--only` for partial cases and separate guidance for payment/outbound-only handlers.
 - **DOC-ONLY:** `--only` help lists every check; exit code 2 also covers usage errors; noted that the race check runs from one process (multi-process races are not probed) and that `body_of()` does not decode chunked responses.

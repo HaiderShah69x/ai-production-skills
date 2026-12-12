@@ -47,7 +47,7 @@ try:
 except ImportError:
     psutil = None
 
-PROBE_VERSION = "1.0.0"
+PROBE_VERSION = "1.1.0"
 STATUS_RE = re.compile(rb"HTTP/\d\.\d\s+(\d{3})")
 
 
@@ -331,14 +331,19 @@ class Probe:
             self.record(name, "SKIP", "needs --spool-dir")
             return
         before = list_dir(self.spool)
-        head = self.t.request_head(f"rst-{uuid.uuid4()}", 8 * 1024 * 1024)
+        cl = max(2, self.a.max_bytes - 1)
+        half = cl // 2
+        head = self.t.request_head(f"rst-{uuid.uuid4()}", cl)
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(5.0)
         try:
             sock.connect((self.t.host, self.t.port))
             sock.sendall(head)
-            for _ in range(48):
-                sock.sendall(b"B" * 65536)
+            sent = 0
+            while sent < half:
+                n = min(65536, half - sent)
+                sock.sendall(b"B" * n)
+                sent += n
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         except OSError as e:
             self.record(name, "FAIL", f"could not send partial body: {e!r}")
@@ -359,6 +364,41 @@ class Probe:
             self.record(name, "SKIP", detail + " | open-handle audit needs psutil and --launch or --pid")
         else:
             self.record(name, "PASS", detail)
+
+    def check_oversize_declared_fast_send(self) -> None:
+        name = "oversize_declared_fast_send"
+        head = self.t.request_head(f"fast-{uuid.uuid4()}", 8 * 1024 * 1024)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(5.0)
+        outcome = "unknown"
+        try:
+            sock.connect((self.t.host, self.t.port))
+            sock.sendall(head)
+            try:
+                for _ in range(48):
+                    sock.sendall(b"B" * 65536)
+            except OSError as e:
+                outcome = f"reset during send ({type(e).__name__}: {e})"
+            else:
+                outcome = "sent 3 MiB without reset"
+            try:
+                sock.settimeout(1.0)
+                buf = b""
+                while True:
+                    d = sock.recv(4096)
+                    if not d:
+                        break
+                    buf += d
+                st = parse_status(buf) if buf else 0
+                if st:
+                    outcome += f"; client read HTTP {st}"
+                else:
+                    outcome += "; no HTTP response read (EOF)"
+            except OSError as e:
+                outcome += f"; recv error ({type(e).__name__})"
+        finally:
+            sock.close()
+        self.record(name, "INFO", outcome)
 
     def check_dedup_race(self) -> None:
         name = f"dedup_race_{self.a.duplicate_policy}"
@@ -459,6 +499,7 @@ class Probe:
             ("declared_oversize", self.check_declared_oversize),
             ("chunked_oversize", self.check_chunked_oversize),
             ("disconnect", self.check_disconnect_cleanup),
+            ("oversize_fast", self.check_oversize_declared_fast_send),
             ("race", self.check_dedup_race),
             ("fingerprint", self.check_fingerprint_mismatch),
             ("slow_body", self.check_slow_body_deadline),

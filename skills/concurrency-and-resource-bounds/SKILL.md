@@ -8,7 +8,7 @@ description: >-
   require idempotency keys, or call external services.
 compatibility: "Python 3.10+ for scripts/bounds_probe.py; async guidance (asyncio.timeout, TaskGroup) requires Python 3.11+. Examples and tests are Python only (ASGI/stdlib); principles are language neutral but unverified elsewhere."
 metadata:
-  version: "2.2.0"
+  version: "2.4.0"
   supersedes: "v1.0 (frozen 2026-11-29), kept unchanged at benchmark/skill01_rebuild/SKILL_v1_frozen.md. Published Skill 01 results apply to v1 only."
 ---
 
@@ -25,7 +25,7 @@ Prevent silent production failures from:
 Configure built-in limits at the outermost layer first (proxy, then app server, then framework) before writing custom code.
 - Write hand-rolled limiters only for gaps the platform does not cover, and explain the gap in a comment.
 - **Never** subclass or monkey-patch private server internals such as uvicorn's `H11Protocol` (breaks on upgrades).
-- Pin dependency versions and upgrade promptly on security advisories. See [reference/platform-limits.md](reference/platform-limits.md).
+- Pin dependency versions and upgrade promptly on security advisories. See [reference/platform-limits.md](reference/platform-limits.md) (including the "Behind a reverse proxy" nginx notes).
 
 ## Invariant 1 — Atomic Check-and-Act
 

@@ -25,3 +25,4 @@ benchmark on loopback; they are not universal.
 - Both must be finite. An unbounded drain lets a client hold a worker after the 413 decision.
 - Verify with `scripts/bounds_probe.py --only declared_oversize,chunked_oversize`: both must
   return `413` and leave no partial file behind.
+- **Upfront-413 observation** *(measured)*: In `bounds_probe.py` `oversize_declared_fast_send` (declaring 8 MiB, sending 3 MiB fast against a 1 MiB cap), the client recorded `INFO: reset during send (ConnectionResetError: [Errno 104] Connection reset by peer); client read HTTP 413` — the `413` was still readable even when the fast send hit a reset.

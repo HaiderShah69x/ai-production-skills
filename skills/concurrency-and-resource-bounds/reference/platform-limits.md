@@ -12,6 +12,14 @@ Configure built-in limits at the outermost layer first (proxy, then app server, 
 | `limit_conn` | Concurrent connection limit per key of a `limit_conn_zone` (per client IP when keyed by `$binary_remote_addr`) |
 | `limit_req` | Request rate limit per key of a `limit_req_zone` |
 
+### Behind a reverse proxy (nginx 1.28 / Ubuntu / WSL2 / Python 3.14)
+
+- `client_header_timeout 4s;` *(measured)*: Total timer for the header block, not per-read. A 1 byte per 3 s header drip closed at `4.01 s`, confirmed in the nginx access log (`408`).
+- `client_body_timeout 4s;` *(measured)*: Per-read timer, **not** a total body deadline. A 1 byte per 3 s body drip is **not** closed by nginx; it was closed at about `4 s` by the app's own deadline.
+- `client_max_body_size 1m;` *(measured)*: Rejects declared and chunked bodies above the cap with `413` at the proxy before forwarding.
+- `proxy_request_buffering off;` *(doc-only)*: Streams request bodies directly to the upstream app instead of buffering the full body in nginx first.
+- **Spool cleanup** *(doc-only)*: Completed spool files must be cleaned up by the consumer (or by the endpoint after processing if there is no separate consumer).
+
 ## App Server: uvicorn
 
 | Flag | Notes |

@@ -8,7 +8,7 @@ description: >-
   require idempotency keys, or call external services.
 compatibility: "Python 3.10+ for scripts/bounds_probe.py; async guidance (asyncio.timeout, TaskGroup) requires Python 3.11+. Examples and tests are Python only (ASGI/stdlib); principles are language neutral but unverified elsewhere."
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
   supersedes: "v1.0 (frozen 2026-11-29), kept unchanged at benchmark/skill01_rebuild/SKILL_v1_frozen.md. Published Skill 01 results apply to v1 only."
 ---
 
@@ -151,16 +151,25 @@ See [reference/verification.md](reference/verification.md) for the required fail
 
 ## Completion Protocol (mandatory before saying "done")
 
-A task touched by this skill is not done until it has been **run and attacked**, and the evidence is shown.
-1. **Run the probe** against the real server, not a mock:
+A task touched by this skill is not done until it has been **run and attacked**, and the evidence is shown. Pick the case that matches the handler.
+
+**A. Upload / ingest endpoint (accepts a raw request body and an `Idempotency-Key`)**
+1. **Run the full probe** against the real server, not a mock:
    ```bash
    pip install psutil
    python scripts/bounds_probe.py --launch "python -m uvicorn <module>:app --workers 2 --port {port}" \
        --cwd <service dir> --spool-dir <service dir>/spool --db <service dir>/<db file> \
        --duplicate-policy replay --max-bytes <cap> --deadline <seconds> --json probe_report.json
    ```
-   Use `--duplicate-policy conflict` only if the contract requires `409` for every duplicate. Set `--max-bytes`/`--deadline` to the values the service actually enforces.
-2. **Paste the probe output verbatim**, including `sha256=` and `exit N` (`0` = pass, `1` = fail, `2` = server failed to start, `3` = skipped — not a pass).
-3. **If anything failed, fix the application code and re-run.** Report each failed run too; do not show only the last green one.
+   The probe sends `Idempotency-Key` by default (`--key-header` changes it). Use `--duplicate-policy conflict` only if the contract requires `409` for every duplicate. Set `--max-bytes`/`--deadline` to the values the service actually enforces.
+   - **`slow_header_deadline`** needs a header deadline at the proxy or in the server. **Bare uvicorn has no header timeout**, so it needs a proxy (for example nginx `client_header_timeout`) to stop header drips, and app code cannot fix it. Best: probe through the proxy with `--url`. If you probe the app directly and a proxy will enforce the deadline, add `--header-deadline-at proxy`: the check is reported as `SKIP` (exit `3`, or `0` with `--allow-skip`, which also accepts every other skip, so read the summary). That `SKIP` is **not** evidence: verify the proxy config separately and list it under "not verified". Never use the option when no proxy exists. Nothing has yet verified this probe check through nginx.
+   - **Partial cases** (for example multipart or JSON bodies, which the probe's raw body checks cannot exercise): run only the checks that apply with `--only` (for example `--only slow_header,slow_body`), say which checks you left out and why, and test the rest yourself.
+
+**B. Payment, outbound-only or other non-upload handlers**
+The probe does **not** cover these. Do not report a probe run as proof. Write and run tests for what applies: a repeated key (also after a kill and restart) causes one side effect; a downstream that stalls, trickles or fails is cut off within the deadline with a bounded number of calls; other requests are still served meanwhile. `--only slow_header` can still check the server's header deadline.
+
+**For every case**
+2. **Paste the output verbatim**, including `sha256=` and `exit N` (`0` = pass, `1` = fail, `2` = usage error or server failed to start, `3` = skipped — not a pass).
+3. **If anything failed, fix the application code or deployment and re-run.** Report each failed run too; do not show only the last green one.
 4. **Harness rule (not negotiable):** never edit `bounds_probe.py`, the tests, or the limits to make a target pass. Never mock the thing under test, special-case probe requests, or add retries that hide a server fault. If the probe itself looks wrong, stop and say so with the evidence instead of changing it.
-5. **List what was not verified:** skipped checks, untested platforms, and limits the probe does not cover. `bounds_probe.py` does **not** test Invariant 5 or Invariant 6, so list them under "not verified" unless you ran a specific test for them and pasted the output.
+5. **List what was not verified:** skipped or omitted checks, untested platforms, and limits the probe does not cover. `bounds_probe.py` does **not** test Invariant 5 or Invariant 6, so list them under "not verified" unless you ran a specific test for them and pasted the output. Its race check sends from one process; multi-process client races are not probed yet.

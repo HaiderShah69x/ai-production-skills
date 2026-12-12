@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.5.0
+
+- **TESTED:** `scripts/bounds_probe.py` (v1.2.0) default `--key-header` is now `Idempotency-Key` (was `X-Idempotency-Key`), so the probe works against apps that follow the skill. `examples/replay_ingest_server.py` uses the same header.
+- **TESTED:** new `slow_header_deadline` check (1 byte/s header drip). Fails on `examples/replay_ingest_server.py` under bare uvicorn (no header timeout) and on `fixtures/vulnerable_app.py`; passes on `fixtures/hardened_app.py`. Not yet run by the probe through nginx.
+- **TESTED:** new `--header-deadline-at {server,proxy}` option (default `server`). `proxy` reports `slow_header_deadline` as `SKIP` (exit 3, or 0 with `--allow-skip`), for bare uvicorn behind a proxy. The check has **not** been run through nginx.
+- **DOC-ONLY:** stopped tracking a server log committed by mistake in v2.4 (`examples/bounds_probe_server_57784.log`) and ignored `*.log` under `examples/`.
+- **TESTED:** unknown or empty `--only` names now exit 2 (before, they ran nothing and exited 0).
+- **DOC-ONLY:** Completion Protocol in `SKILL.md` is now conditional on the endpoint type, with `--only` for partial cases and separate guidance for payment/outbound-only handlers.
+- **DOC-ONLY:** `--only` help lists every check; exit code 2 also covers usage errors; noted that the race check runs from one process (multi-process races are not probed) and that `body_of()` does not decode chunked responses.
+- **DOC-ONLY:** the `--launch` server log handle is now closed after the run.
+
 ## v2.4
 
 - **TESTED:** `scripts/bounds_probe.py` (v1.1.0) — updated `check_disconnect_cleanup` to declare `Content-Length = max_bytes - 1`, send half, and disconnect with `SO_LINGER` (verified failing on a spool-leaking canary and passing on both `~/stack/app.py` and `examples/replay_ingest_server.py`), and split `oversize_declared_fast_send` into an `INFO` check.

@@ -12,9 +12,23 @@ This repository defines a standard to expose those gaps: **every skill pairs an 
 
 | Skill | Target Defects | Hardened Invariants |
 |-------|---------------|---------------------|
-| **01 — `concurrency-and-resource-bounds`** ✅ | Lost-update race conditions (check-then-act) under multi-process load, unbounded payload ingress, idle socket resource exhaustion, slow-drip connection leakage. | SQLite WAL-mode atomic updates, bounded body ingress (`413`), `2.0s` read / `4.0s` absolute request deadlines, and `30`-slot connection pool backpressure (`503`). Verified on Windows (Python 3.14): `30/30` hardened passes (`0` crashes), `30/30` vulnerable race detections, and `4.18s` header-drip cutoff. Historical reconstruction conclusion (not re-verified): no measurable benefit was detected from the skill on that task; see [`benchmark/skill01_rebuild/RESULTS.md`](benchmark/skill01_rebuild/RESULTS.md). |
+| **01 — `concurrency-and-resource-bounds`** 🧪 experimental | Lost-update race conditions, unbounded request bodies, slow or idle connections, duplicate processing of retried requests. | A tested runbook plus a black-box probe for Python HTTP handlers. No measured effect on agent-written code yet; see [Skill 01 status](#skill-01-status). |
 | **02 — `adversarial-verification-harness`** 🚧 | Mocked assertions, swallowed exception anti-patterns, test-skipping evasion, float precision drift in financial calculations. | Rebuild in progress. Figures below are from an earlier version and are not re-verified. Native `pytest` test suites, integer-cent currency units, Stage 1 Collection Guard (exit code 2 if test count < 16), Stage 3 Clean SUT Gate, Stage 2 Dynamic AST Mutation Engine (>= 90% kill score across 108 semantic mutants). **Benchmark complete 2026-11-30: 12/12 passed Clean SUT (Exit 0); arm kill rates indistinguishable — Control 98.1%, Placebo 98.1%, One-Line 98.4%, Treatment 98.1% (104/108 killed universally; variance driven by 1-cent boundary inputs at SUT L37/L99). Scope limited to in-memory fixture (durable WAL & async cancellation unmeasured). See [`benchmark/harness_task/RESULTS.md`](benchmark/harness_task/RESULTS.md).** |
 | **03 — `untrusted-boundaries-and-auth`** | Horizontal/vertical IDOR, cross-tenant resource leakage, directory junction / symlink boundary escapes, Windows NTFS Alternate Data Streams (`file.txt:stream`), nested dictionary mass-assignment privilege escalation. | Rebuild in progress. Figures below are from an earlier version and are not re-verified. Cryptographically verified session-bound compound scoping (`tenant_id` + `owner_id`), canonical path resolution (`resolve()` + `is_relative_to()`), colon-rejection on filename boundaries, recursive nested schema allowlists (`ALLOWED_SCHEMA`). |
+
+## Skill 01 status
+
+**What it is:** a runbook ([`SKILL.md`](skills/concurrency-and-resource-bounds/SKILL.md)) and a black-box probe ([`bounds_probe.py`](skills/concurrency-and-resource-bounds/scripts/bounds_probe.py)) for Python HTTP handlers.
+
+**What has been checked:**
+- The probe catches a deliberately leaky server.
+- It has run on Windows, and on Linux behind nginx with uvicorn and FastAPI.
+
+**What has not been shown:** there is **no evidence yet that the skill improves agent-written code**. In two A/B pilots (two tasks, 10 apps each, written by Claude Opus 5.5, plus a Claude Haiku 5.5 run on the first task), apps written **without** the skill already passed every behaviour check used to score them. The with-skill arm was therefore not run. Ten passes out of ten still allows a true failure rate of up to about 25 percent. The pilot harnesses are not published in this repository.
+
+**What the probe does not cover:** it tests request ingress and idempotency only. It does not test outbound calls, cancellation or shutdown. Its race check sends from one process.
+
+An earlier benchmark also found no measurable benefit from the skill on its task (historical reconstruction, not re-verified): [`benchmark/skill01_rebuild/RESULTS.md`](benchmark/skill01_rebuild/RESULTS.md).
 
 ## Reproduction Commands
 

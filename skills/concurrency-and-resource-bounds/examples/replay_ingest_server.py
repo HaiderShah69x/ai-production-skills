@@ -2,7 +2,7 @@
 """
 replay_ingest_server.py - worked example of Skill 01 v2 idempotency semantics.
 
-POST /api/v1/ingest with header X-Idempotency-Key:
+POST /api/v1/ingest with header Idempotency-Key:
   - missing key                      -> 400
   - key never seen                   -> stream body to ./spool, commit, 201 + JSON result
   - key in flight (another request)  -> 409 (client should retry later)
@@ -20,6 +20,11 @@ A pending row whose lease (DEADLINE_S + LEASE_GRACE_S) has expired is treated as
 (worker crash) and can be taken over by a new request.
 
 Run: uvicorn replay_ingest_server:app --workers 2 --port 8000
+DEADLINE_S starts once the headers have arrived. Bare uvicorn has no header timeout, so it NEEDS a
+proxy in front (reference/platform-limits.md) to stop slow-header clients. Probed directly, the
+slow_header_deadline check of scripts/bounds_probe.py FAILS (exit 1). With
+--header-deadline-at proxy it is reported as SKIP (exit 3), which is not a pass: verify the proxy
+config separately. That check has not yet been run through nginx.
 Env: SPOOL_DIR (./spool), DEDUP_DB_PATH (dedup.db), MAX_INGRESS_BYTES (10 MiB), DEADLINE_S (5.0)
 """
 from __future__ import annotations
@@ -171,9 +176,9 @@ async def health(request: Request) -> Response:
 
 async def ingest(request: Request) -> Response:
     deadline = time.monotonic() + DEADLINE_S
-    key = (request.headers.get("x-idempotency-key") or "").strip()
+    key = (request.headers.get("idempotency-key") or "").strip()
     if not key or len(key) > 255:
-        return Response("Missing or invalid X-Idempotency-Key", status_code=400, headers=CLOSE)
+        return Response("Missing or invalid Idempotency-Key", status_code=400, headers=CLOSE)
     declared = request.headers.get("content-length")
     if declared is not None:
         try:

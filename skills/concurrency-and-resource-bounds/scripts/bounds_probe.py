@@ -2,8 +2,9 @@
 """
 bounds_probe.py - black-box resource-bound and race probe for HTTP ingest endpoints.
 
-Attacks a running (or probe-launched) HTTP service and reports, per check, PASS / FAIL / SKIP
-with the measured evidence. Generalized from benchmark/skill01_rebuild/physical_oracle.py.
+Attacks a running (or probe-launched) HTTP upload/ingest endpoint and reports, per check,
+PASS / FAIL / SKIP with the measured evidence. It sends raw (not multipart or JSON) bodies.
+It does NOT test outbound calls, cancellation or shutdown. Generalized from benchmark/skill01_rebuild/physical_oracle.py.
 
 Usage (server already running):
   python bounds_probe.py --url http://127.0.0.1:8000 --path /api/v1/ingest
@@ -16,7 +17,7 @@ with a free port):
 Exit codes:
   0  every selected check ran and passed
   1  at least one check failed
-  2  usage error, or the server never became reachable
+  2  usage error (bad or missing arguments, unknown --only name), or the server never became reachable
   3  no failures, but at least one check was skipped (use --allow-skip to accept)
 
 Requires: Python 3.10+. Optional: psutil (RSS and open-file checks are skipped without it).
@@ -31,6 +32,7 @@ import json
 import os
 import pathlib
 import re
+import select
 import shlex
 import socket
 import sqlite3
@@ -47,7 +49,9 @@ try:
 except ImportError:
     psutil = None
 
-PROBE_VERSION = "1.1.0"
+PROBE_VERSION = "1.2.0"
+CHECK_NAMES = ("missing_key", "stream", "declared_oversize", "chunked_oversize", "disconnect",
+               "oversize_fast", "race", "fingerprint", "slow_body", "slow_header", "recovery")
 STATUS_RE = re.compile(rb"HTTP/\d\.\d\s+(\d{3})")
 
 
@@ -77,7 +81,11 @@ def parse_status(raw: bytes) -> int:
 
 
 def body_of(raw: bytes) -> bytes:
-    """Response body after the header block (no chunked decoding; fine for Content-Length replies)."""
+    """Response body after the header block.
+
+    Chunked responses are NOT decoded: the chunk size lines stay in the returned bytes, so the
+    replay check compares raw framing and can report a difference for identical chunked bodies.
+    """
     i = raw.find(b"\r\n\r\n")
     return raw[i + 4:] if i >= 0 else b""
 
@@ -401,6 +409,8 @@ class Probe:
         self.record(name, "INFO", outcome)
 
     def check_dedup_race(self) -> None:
+        # All racers are sent from this one probe process. Racing from several client processes
+        # is not probed yet; run the server with --workers 2+ to cover multiple server processes.
         name = f"dedup_race_{self.a.duplicate_policy}"
         key = f"race-{uuid.uuid4()}"
         body = b"concurrent-dedup-payload"
@@ -486,6 +496,41 @@ class Probe:
         self.record("slow_body_deadline", "PASS" if ok else "FAIL",
                     f"status={st} (exp 408/504), elapsed={el:.2f}s (<= {limit:.2f}s)", http_status=st, elapsed=el)
 
+    def check_slow_header_deadline(self) -> None:
+        """Drip an unfinished header block at 1 byte/s; the server must answer or close in time."""
+        if self.a.header_deadline_at == "proxy":
+            self.record("slow_header_deadline", "SKIP",
+                        "header deadline enforced by the proxy (--header-deadline-at proxy); NOT tested by "
+                        "this run; verify the proxy config separately")
+            return
+        limit = self.a.deadline + self.a.grace
+        start = (f"POST {self.t.path} HTTP/1.1\r\nHost: {self.t.host}:{self.t.port}\r\n").encode("ascii")
+        drip = b"X-Slow: " + b"a" * int(self.a.deadline + 8)
+        ended = None  # None = still open when the probe gave up
+        status = 0
+        sent = 0
+        with socket.create_connection((self.t.host, self.t.port), timeout=2.0) as sock:
+            t0 = time.monotonic()
+            sock.sendall(start)
+            next_send, give_up = t0 + 1.0, t0 + self.a.deadline + 3
+            while ended is None and time.monotonic() < give_up:
+                wait = max(0.0, min(next_send, give_up) - time.monotonic())
+                try:
+                    if select.select([sock], [], [], wait)[0]:
+                        status = parse_status(sock.recv(4096))
+                        ended = f"answered {status}" if status else "closed"
+                    elif time.monotonic() >= next_send:
+                        sock.sendall(drip[sent:sent + 1])
+                        sent += 1
+                        next_send += 1.0
+                except OSError:
+                    ended = "closed"
+            el = time.monotonic() - t0
+        ok = ended is not None and el <= limit
+        self.record("slow_header_deadline", "PASS" if ok else "FAIL",
+                    f"{ended or 'still open'} after {el:.2f}s (<= {limit:.2f}s), header_bytes_dripped={sent}",
+                    http_status=status, elapsed=el)
+
     def check_recovery(self) -> None:
         st, el, _ = simple_post(self.t, f"after-{uuid.uuid4()}", b"post-attack")
         ok = st in (200, 201) and el <= 1.0
@@ -503,6 +548,7 @@ class Probe:
             ("race", self.check_dedup_race),
             ("fingerprint", self.check_fingerprint_mismatch),
             ("slow_body", self.check_slow_body_deadline),
+            ("slow_header", self.check_slow_header_deadline),
             ("recovery", self.check_recovery),
         ]
         for key, fn in checks:
@@ -561,8 +607,12 @@ def main() -> int:
     ap.add_argument("--cwd", help="working directory for --launch")
     ap.add_argument("--pid", type=int, help="server PID for RSS/open-file checks when using --url")
     ap.add_argument("--path", default="/api/v1/ingest", help="ingest endpoint path")
-    ap.add_argument("--key-header", default="X-Idempotency-Key")
+    ap.add_argument("--key-header", default="Idempotency-Key")
     ap.add_argument("--health-path", default="/health")
+    ap.add_argument("--header-deadline-at", choices=["server", "proxy"], default="server",
+                    help="server (default): run the slow-header check against the target. proxy: the target "
+                         "has no header timeout by design (bare uvicorn) and a proxy such as nginx enforces "
+                         "it; the check is reported as SKIP (exit 3 unless --allow-skip), never as PASS.")
     ap.add_argument("--spool-dir", help="directory where the server writes uploads (enables leak checks)")
     ap.add_argument("--db", help="SQLite file holding idempotency keys (enables row/WAL checks)")
     ap.add_argument("--max-bytes", type=int, default=10 * 1024 * 1024, help="server body cap in bytes")
@@ -573,8 +623,7 @@ def main() -> int:
     ap.add_argument("--duplicate-policy", choices=["replay", "conflict"], default="replay",
                     help="replay: completed duplicates return the original result, in-flight get 409, "
                          "different body gets 422 (IETF draft). conflict: every duplicate gets 409.")
-    ap.add_argument("--only", help="comma-separated subset: missing_key,stream,declared_oversize,"
-                                   "chunked_oversize,disconnect,race,fingerprint,slow_body,recovery")
+    ap.add_argument("--only", help="comma-separated subset: " + ",".join(CHECK_NAMES))
     ap.add_argument("--json", help="write the full report to this path")
     ap.add_argument("--allow-skip", action="store_true", help="exit 0 even if some checks were skipped")
     ap.add_argument("--boot-timeout", type=float, default=10.0)
@@ -583,9 +632,14 @@ def main() -> int:
     if a.max_bytes <= 0 or a.deadline <= 0 or a.race_requests < 2:
         print("[ERROR] --max-bytes and --deadline must be > 0, --race-requests >= 2", file=sys.stderr)
         return 2
+    only = {s.strip() for s in a.only.split(",") if s.strip()} if a.only is not None else None
+    if only is not None and (not only or only - set(CHECK_NAMES)):
+        print(f"[ERROR] --only must name checks from: {','.join(CHECK_NAMES)}", file=sys.stderr)
+        return 2
 
     proc = None
     log_path = None
+    log_f = None
     if a.url:
         u = urllib.parse.urlparse(a.url)
         if u.scheme != "http" or not u.hostname:
@@ -617,11 +671,12 @@ def main() -> int:
         if a.spool_dir:
             pathlib.Path(a.spool_dir).mkdir(parents=True, exist_ok=True)
         probe = Probe(a, target, pid)
-        only = {s.strip() for s in a.only.split(",")} if a.only else None
         probe.run(only)
     finally:
         if proc is not None:
             stop_tree(proc)
+        if log_f is not None:
+            log_f.close()
 
     counts = {k: sum(r["result"] == k for r in probe.results) for k in ("PASS", "FAIL", "SKIP")}
     if counts["FAIL"]:
